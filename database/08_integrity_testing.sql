@@ -11,7 +11,224 @@ USE discom_billing_system;
 
 -- Note: For negative tests (testing that invalid inserts/updates are rejected),
 -- document the expected MySQL error code (e.g., Error 1062 Duplicate entry,
--- Error 1452 Foreign key constraint fails, Error 3819 Check constraint violated).
+-- Error 1048 Column cannot be null, Error 1452 Foreign key constraint fails,
+-- Error 1451 Cannot delete/update parent row, Error 3819 Check constraint violated).
+--
+-- Execution Safety Note for MySQL Workbench:
+--   - Positive tests run inside START TRANSACTION ... ROLLBACK using isolated IDs
+--     (901, 902) so existing sample data is preserved and no test rows remain.
+--   - Negative tests are intentionally commented out so running the full script
+--     (00 -> 08) in Workbench does not halt on expected constraint errors.
+--     To verify a negative test, highlight/uncomment that block and run it.
+
+-- ============================================================================
+-- SECTION 1: Member 1 — Areas & Consumers Integrity Tests
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- AREAS TABLE TESTS (Tests 1 - 6)
+-- ----------------------------------------------------------------------------
+
+-- Test 1 [POSITIVE]: Valid area insertion
+-- Expected Result: ACCEPTED (1 row affected), then undone cleanly via ROLLBACK.
+START TRANSACTION;
+INSERT INTO Areas (area_id, area_name, city, pincode)
+VALUES (901, 'Dharampeth Test Zone', 'Nagpur', '440010');
+SELECT * FROM Areas WHERE area_id = 901;
+ROLLBACK;
+
+-- Test 2 [NEGATIVE]: Duplicate primary key (Areas.area_id = 1 already exists)
+-- Expected Result: REJECTED — Error 1062 (23000): Duplicate entry '1' for key 'areas.PRIMARY'
+/*
+START TRANSACTION;
+INSERT INTO Areas (area_id, area_name, city, pincode)
+VALUES (1, 'Duplicate PK Area', 'Mumbai', '400099');
+ROLLBACK;
+*/
+
+-- Test 3 [NEGATIVE]: Duplicate unique area location (uq_areas_location)
+-- Note: The approved Areas schema (01_areas_consumers.sql) does not include an
+-- area_code column; uniqueness is enforced on (area_name, city, pincode).
+-- Expected Result: REJECTED — Error 1062 (23000): Duplicate entry for key 'areas.uq_areas_location'
+/*
+START TRANSACTION;
+INSERT INTO Areas (area_id, area_name, city, pincode)
+VALUES (902, 'Andheri West', 'Mumbai', '400053');
+ROLLBACK;
+*/
+
+-- Test 4 [NEGATIVE]: NULL area_name (violates NOT NULL constraint)
+-- Expected Result: REJECTED — Error 1048 (23000): Column 'area_name' cannot be null
+/*
+START TRANSACTION;
+INSERT INTO Areas (area_id, area_name, city, pincode)
+VALUES (902, NULL, 'Nagpur', '440010');
+ROLLBACK;
+*/
+
+-- Test 5 [NEGATIVE]: NULL city (violates NOT NULL constraint)
+-- Expected Result: REJECTED — Error 1048 (23000): Column 'city' cannot be null
+/*
+START TRANSACTION;
+INSERT INTO Areas (area_id, area_name, city, pincode)
+VALUES (902, 'Dharampeth Test Zone', NULL, '440010');
+ROLLBACK;
+*/
+
+-- Test 6 [NEGATIVE]: NULL pincode (violates NOT NULL constraint)
+-- Expected Result: REJECTED — Error 1048 (23000): Column 'pincode' cannot be null
+/*
+START TRANSACTION;
+INSERT INTO Areas (area_id, area_name, city, pincode)
+VALUES (902, 'Dharampeth Test Zone', 'Nagpur', NULL);
+ROLLBACK;
+*/
+
+-- ----------------------------------------------------------------------------
+-- CONSUMERS TABLE TESTS (Tests 7 - 15)
+-- ----------------------------------------------------------------------------
+
+-- Test 7 [POSITIVE]: Valid consumer insertion (isolated area + consumer transaction)
+-- Expected Result: ACCEPTED (1 row affected in Areas, 1 row affected in Consumers),
+--                  then undone cleanly via ROLLBACK.
+START TRANSACTION;
+INSERT INTO Areas (area_id, area_name, city, pincode)
+VALUES (901, 'Dharampeth Test Zone', 'Nagpur', '440010');
+INSERT INTO Consumers (
+    consumer_id, consumer_name, address, phone_number, email,
+    connection_date, consumer_type, area_id
+) VALUES (
+    901, 'Test Consumer Alpha', 'Plot 12, Test Road, Dharampeth',
+    '+91-9899990901', 'test.alpha@example.in', '2025-01-10', 'Domestic', 901
+);
+SELECT * FROM Consumers WHERE consumer_id = 901;
+ROLLBACK;
+
+-- Test 8 [NEGATIVE]: Duplicate consumer_id (Primary Key = 1 already exists)
+-- Expected Result: REJECTED — Error 1062 (23000): Duplicate entry '1' for key 'consumers.PRIMARY'
+/*
+START TRANSACTION;
+INSERT INTO Consumers (
+    consumer_id, consumer_name, address, phone_number, email,
+    connection_date, consumer_type, area_id
+) VALUES (
+    1, 'Duplicate Consumer PK', 'Plot 20, Test Lane',
+    '+91-9899990902', 'dup.pk@example.in', '2025-01-10', 'Domestic', 1
+);
+ROLLBACK;
+*/
+
+-- Test 9 [NEGATIVE]: Duplicate phone_number (uq_consumers_phone)
+-- Expected Result: REJECTED — Error 1062 (23000): Duplicate entry '+91-9820110001' for key 'consumers.uq_consumers_phone'
+/*
+START TRANSACTION;
+INSERT INTO Consumers (
+    consumer_id, consumer_name, address, phone_number, email,
+    connection_date, consumer_type, area_id
+) VALUES (
+    902, 'Duplicate Phone Consumer', 'Plot 21, Test Lane',
+    '+91-9820110001', 'unique.email.902@example.in', '2025-01-10', 'Domestic', 1
+);
+ROLLBACK;
+*/
+
+-- Test 10 [NEGATIVE]: Duplicate email (uq_consumers_email)
+-- Expected Result: REJECTED — Error 1062 (23000): Duplicate entry 'aarav.kulkarni@example.in' for key 'consumers.uq_consumers_email'
+/*
+START TRANSACTION;
+INSERT INTO Consumers (
+    consumer_id, consumer_name, address, phone_number, email,
+    connection_date, consumer_type, area_id
+) VALUES (
+    902, 'Duplicate Email Consumer', 'Plot 22, Test Lane',
+    '+91-9899990903', 'aarav.kulkarni@example.in', '2025-01-10', 'Commercial', 1
+);
+ROLLBACK;
+*/
+
+-- Test 11 [NEGATIVE]: NULL consumer_name (violates NOT NULL constraint)
+-- Expected Result: REJECTED — Error 1048 (23000): Column 'consumer_name' cannot be null
+/*
+START TRANSACTION;
+INSERT INTO Consumers (
+    consumer_id, consumer_name, address, phone_number, email,
+    connection_date, consumer_type, area_id
+) VALUES (
+    902, NULL, 'Plot 23, Test Lane',
+    '+91-9899990904', 'null.name@example.in', '2025-01-10', 'Domestic', 1
+);
+ROLLBACK;
+*/
+
+-- Test 12 [NEGATIVE]: NULL connection_date (violates NOT NULL constraint)
+-- Expected Result: REJECTED — Error 1048 (23000): Column 'connection_date' cannot be null
+/*
+START TRANSACTION;
+INSERT INTO Consumers (
+    consumer_id, consumer_name, address, phone_number, email,
+    connection_date, consumer_type, area_id
+) VALUES (
+    902, 'Null Date Consumer', 'Plot 24, Test Lane',
+    '+91-9899990905', 'null.date@example.in', NULL, 'Domestic', 1
+);
+ROLLBACK;
+*/
+
+-- Test 13 [NEGATIVE]: Invalid area_id (9999 does not exist in Areas)
+-- Expected Result: REJECTED — Error 1452 (23000): Cannot add or update a child row:
+--                  a foreign key constraint fails (fk_consumers_area)
+/*
+START TRANSACTION;
+INSERT INTO Consumers (
+    consumer_id, consumer_name, address, phone_number, email,
+    connection_date, consumer_type, area_id
+) VALUES (
+    902, 'Invalid Area Consumer', 'Plot 25, Test Lane',
+    '+91-9899990906', 'invalid.area@example.in', '2025-01-10', 'Domestic', 9999
+);
+ROLLBACK;
+*/
+
+-- Test 14 [NEGATIVE]: Invalid consumer_type ('Agricultural' violates chk_consumers_type)
+-- Expected Result: REJECTED — Error 3819 (HY000): Check constraint 'chk_consumers_type' is violated.
+/*
+START TRANSACTION;
+INSERT INTO Consumers (
+    consumer_id, consumer_name, address, phone_number, email,
+    connection_date, consumer_type, area_id
+) VALUES (
+    902, 'Invalid Type Consumer', 'Plot 26, Test Lane',
+    '+91-9899990907', 'invalid.type@example.in', '2025-01-10', 'Agricultural', 1
+);
+ROLLBACK;
+*/
+
+-- Test 15 [NEGATIVE]: Attempt to delete an area that has associated consumers
+-- Uses isolated area 902 + consumer 902 inside a transaction so project data is never at risk.
+-- Expected Result: REJECTED — Error 1451 (23000): Cannot delete or update a parent row:
+--                  a foreign key constraint fails (fk_consumers_area, ON DELETE RESTRICT)
+/*
+START TRANSACTION;
+INSERT INTO Areas (area_id, area_name, city, pincode)
+VALUES (902, 'Isolated Restrict Test Area', 'Nagpur', '440011');
+INSERT INTO Consumers (
+    consumer_id, consumer_name, address, phone_number, email,
+    connection_date, consumer_type, area_id
+) VALUES (
+    902, 'Isolated Restrict Test Consumer', 'Plot 27, Test Lane',
+    '+91-9899990908', 'restrict.test@example.in', '2025-01-10', 'Industrial', 902
+);
+DELETE FROM Areas WHERE area_id = 902;
+ROLLBACK;
+*/
+
+-- Post-test verification: confirm clean state (no leftover test IDs 901/902, 0 orphan FKs)
+SELECT
+    (SELECT COUNT(*) FROM Areas) AS total_areas,
+    (SELECT COUNT(*) FROM Consumers) AS total_consumers,
+    (SELECT COUNT(*) FROM Areas WHERE area_id IN (901, 902)) AS leftover_test_areas,
+    (SELECT COUNT(*) FROM Consumers WHERE consumer_id IN (901, 902)) AS leftover_test_consumers,
+    (SELECT COUNT(*) FROM Consumers c LEFT JOIN Areas a ON c.area_id = a.area_id WHERE a.area_id IS NULL) AS orphan_consumers;
 
 -- ============================================================================
 -- TEST GROUP 1: Primary Key & Unique Constraint Tests

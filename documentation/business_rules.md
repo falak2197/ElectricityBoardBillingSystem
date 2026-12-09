@@ -6,8 +6,14 @@
 
 | Rule ID | Business Rule | Enforcement Mechanism in MySQL |
 | :--- | :--- | :--- |
-| BR-1.1 | _e.g., Every consumer must belong to a valid distribution area._ | `FOREIGN KEY (area_id)` |
-| BR-1.2 | _e.g., Consumer number must be unique across the DISCOM._ | `UNIQUE` constraint |
+| BR-1.1 | **Valid Area Assignment:** Every registered consumer must belong to an existing distribution area in `Areas`. | `Consumers.area_id INT NOT NULL` + `FOREIGN KEY (fk_consumers_area) REFERENCES Areas(area_id)` |
+| BR-1.2 | **Unique Consumer Identifier:** Every consumer account must have a unique numeric `consumer_id` for internal tracking and downstream references (`Meters`, `Bills`). | `PRIMARY KEY (pk_consumers)` with `AUTO_INCREMENT` |
+| BR-1.3 | **Unique & Formatted Phone Number:** Each consumer must provide a unique contact phone number containing 7 to 15 valid characters (`0-9`, `+`, `-`, space). | `phone_number VARCHAR(15) NOT NULL` + `UNIQUE (uq_consumers_phone)` + `CHECK (chk_consumers_phone_format)` |
+| BR-1.4 | **Unique & Formatted Email Address:** Email is optional (`NULL` permitted), but any non-null email address must be unique across all consumers and follow basic `local@domain.tld` format. | `email VARCHAR(100) NULL` + `UNIQUE (uq_consumers_email)` + `CHECK (chk_consumers_email_format)` |
+| BR-1.5 | **Valid Consumer Type:** A consumer's connection category must strictly be `'Domestic'`, `'Commercial'`, or `'Industrial'`. | `consumer_type VARCHAR(20) NOT NULL` + `CHECK (consumer_type IN ('Domestic', 'Commercial', 'Industrial'))` (`chk_consumers_type`) |
+| BR-1.6 | **Area Deletion Restriction:** A distribution area cannot be deleted if one or more consumers are currently assigned to it; primary key updates cascade cleanly. | `ON DELETE RESTRICT ON UPDATE CASCADE` on `fk_consumers_area` |
+| BR-1.7 | **Mandatory Registration Fields & Duplicate Area Prevention:** All mandatory attributes (`area_name`, `city`, `pincode`; `consumer_name`, `address`, `phone_number`, `connection_date`, `consumer_type`, `area_id`) must be non-null and non-empty (no whitespace-only strings). Pincodes must be 5–10 digits, and duplicate `(area_name, city, pincode)` entries are disallowed. | `NOT NULL` constraints + `CHECK` constraints (`chk_areas_*`, `chk_consumers_name_nonempty`, `chk_consumers_address_nonempty`) + `UNIQUE (uq_areas_location)` |
+| BR-1.8 | **Connection Date Validation:** Every consumer must have a valid calendar `connection_date` (`YYYY-MM-DD`). Because MySQL 8.0 disallows non-deterministic functions such as `CURDATE()` inside `CHECK` constraints, date-cutoff filtering is handled at the query level. | `connection_date DATE NOT NULL` (MySQL `DATE` validation) + date-filtering queries in `07_queries.sql` |
 
 ## 2. Meter, Tariff & Meter Reading Rules (Member 2)
 
@@ -73,7 +79,7 @@
 
 | Parent Table | Child Table | Foreign Key | ON DELETE | ON UPDATE | Rationale |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `Areas` | `Consumers` | `area_id` | _TBD_ | _TBD_ | _Explain rule_ |
+| `Areas` | `Consumers` | `area_id` | `RESTRICT` | `CASCADE` | Prevents accidental deletion of a distribution area while consumers are assigned to it; propagates `area_id` updates automatically. |
 | `Consumers` | `Meters` | `consumer_id` | _TBD_ | _TBD_ | _Explain rule_ |
 | `Tariff_Plans` | `Meters` | `tariff_id` | _TBD_ | _TBD_ | _Explain rule_ |
 | `Meters` | `Meter_Readings` | `meter_id` | _TBD_ | _TBD_ | _Explain rule_ |

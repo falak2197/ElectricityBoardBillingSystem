@@ -11,9 +11,48 @@ USE discom_billing_system;
 -- ============================================================================
 -- SECTION 1: Member 1 — Areas & Consumers
 -- ============================================================================
--- TODO (Member 1): Insert sample records into Areas.
+-- Member 1: Insert 10 distribution areas across 5 cities
+INSERT INTO Areas (area_id, area_name, city, pincode) VALUES
+    (1,  'Andheri West',             'Mumbai',    '400053'),
+    (2,  'Bandra East',              'Mumbai',    '400051'),
+    (3,  'Kothrud',                  'Pune',      '411038'),
+    (4,  'Hinjewadi Phase 1',        'Pune',      '411057'),
+    (5,  'Indiranagar',              'Bengaluru', '560038'),
+    (6,  'Whitefield',               'Bengaluru', '560066'),
+    (7,  'Navrangpura',              'Ahmedabad', '380009'),
+    (8,  'Naroda Industrial Estate', 'Ahmedabad', '382330'),
+    (9,  'Malviya Nagar',            'Jaipur',    '302017'),
+    (10, 'Sitapura Industrial Area', 'Jaipur',    '302022');
 
--- TODO (Member 1): Insert sample records into Consumers.
+-- Member 1: Insert 24 electricity consumers (12 Domestic, 7 Commercial, 5 Industrial)
+INSERT INTO Consumers (
+    consumer_id, consumer_name, address, phone_number, email,
+    connection_date, consumer_type, area_id
+) VALUES
+    (1,  'Aarav Kulkarni',                   'Flat 402, Sea Breeze Apartments, Lokhandwala, Andheri West',  '+91-9820110001', 'aarav.kulkarni@example.in',      '2020-03-15', 'Domestic',   1),
+    (2,  'Meera Deshmukh',                   '14B, Link Road Plaza, Andheri West',                            '+91-9820110002', 'meera.deshmukh@example.in',      '2021-07-22', 'Commercial', 1),
+    (3,  'Horizon Retail Mart Pvt Ltd',      'Shop 12-15, Versova Hub, Andheri West',                         '+91-9820110003', 'billing@horizonmart.in',         '2022-01-10', 'Commercial', 1),
+    (4,  'Rohan Chatterjee',                 'Flat 701, Kalina Heights, Bandra East',                         '+91-9820110004', 'rohan.chatterjee@example.in',    '2019-11-05', 'Domestic',   2),
+    (5,  'Bandra Diagnostics Centre',        'Ground Floor, BKC Enclave, Bandra East',                        '+91-9820110005', 'accounts@bandradiagnostics.in',  '2023-04-18', 'Commercial', 2),
+    (6,  'Sneha Joshi',                      'Row House 8, Paud Road, Kothrud',                               '+91-9822020006', 'sneha.joshi@example.in',         '2020-08-12', 'Domestic',   3),
+    (7,  'Vikram Gokhale',                   'Flat 203, Sahyadri Residency, Kothrud',                         '+91-9822020007', 'vikram.gokhale@example.in',      '2021-02-28', 'Domestic',   3),
+    (8,  'Deccan Precision Tools',           'Plot 19, Karve Industrial Lane, Kothrud',                       '+91-9822020008', 'plant@deccanprecision.in',       '2019-06-14', 'Industrial', 3),
+    (9,  'Ananya Nair',                      'Tower C-904, Blue Ridge Township, Hinjewadi Phase 1',           '+91-9822020009', 'ananya.nair@example.in',         '2023-09-01', 'Domestic',   4),
+    (10, 'Infotech Park Cafeteria Services', 'Building 3, IT Hub Road, Hinjewadi Phase 1',                    '+91-9822020010', 'ops@infotechcafe.in',            '2022-05-19', 'Commercial', 4),
+    (11, 'Karthik Subramanian',              'No. 44, 100 Feet Road, Indiranagar',                            '+91-9845030011', 'karthik.subramanian@example.in', '2020-12-03', 'Domestic',   5),
+    (12, 'Cauvery Book House',               '12th Main, HAL 2nd Stage, Indiranagar',                         '+91-9845030012', 'finance@cauverybooks.in',        '2021-10-11', 'Commercial', 5),
+    (13, 'Priya Menon',                      'Villa 16, Palm Meadows, Whitefield',                            '+91-9845030013', 'priya.menon@example.in',         '2022-07-07', 'Domestic',   6),
+    (14, 'Nikhil Gowda',                     'Apartment 505, Prestige Shantiniketan, Whitefield',             '+91-9845030014', 'nikhil.gowda@example.in',        '2024-01-25', 'Domestic',   6),
+    (15, 'Southern Fabrication Works',       'Plot 42, EPIP Zone, Whitefield',                                '+91-9845030015', 'power@southernfab.in',           '2020-02-17', 'Industrial', 6),
+    (16, 'Devansh Patel',                    'Bungalow 9, CG Road Cross Lane, Navrangpura',                   '+91-9825040016', 'devansh.patel@example.in',       '2019-09-30', 'Domestic',   7),
+    (17, 'Sabarmati Heritage Hotel',         'Plot 7, Ashram Road, Navrangpura',                              '+91-9825040017', 'utilities@sabarmatihotel.in',    '2021-06-08', 'Commercial', 7),
+    (18, 'Kiran Shah',                       'Flat 302, Shivalik Residency, Navrangpura',                     '+91-9825040018', 'kiran.shah@example.in',          '2024-03-14', 'Domestic',   7),
+    (19, 'Gujarat Polymer Industries',       'Shed 104, GIDC Phase II, Naroda Industrial Estate',             '+91-9825040019', 'admin@gujaratpolymers.in',       '2019-04-21', 'Industrial', 8),
+    (20, 'Western Textile Mills Pvt Ltd',    'Plot 218, GIDC Phase III, Naroda Industrial Estate',            '+91-9825040020', 'energy@westerntextiles.in',      '2020-10-05', 'Industrial', 8),
+    (21, 'Aditi Rathore',                    'House 58, Sector 4, Malviya Nagar',                             '+91-9829050021', 'aditi.rathore@example.in',       '2022-11-19', 'Domestic',   9),
+    (22, 'Manish Agarwal',                   'Plot 112, JLN Marg Lane, Malviya Nagar',                        '+91-9829050022', 'manish.agarwal@example.in',      '2023-08-27', 'Domestic',   9),
+    (23, 'Pink City Superstore',             'SCO 14, Gaurav Tower Road, Malviya Nagar',                      '+91-9829050023', 'accounts@pinkcitystore.in',      '2024-05-09', 'Commercial', 9),
+    (24, 'Rajputana Marble & Granite Unit',  'Plot G-76, RIICO Phase II, Sitapura Industrial Area',           '+91-9829050024', 'plant@rajputanamarble.in',       '2021-04-02', 'Industrial', 10);
 
 
 -- ============================================================================

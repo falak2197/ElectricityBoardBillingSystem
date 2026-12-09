@@ -11,10 +11,334 @@ USE discom_billing_system;
 
 -- ============================================================================
 -- SECTION 1: Member 1 — Consumer & Area Management Queries
--- Scope: Consumer CRUD queries, area-wise consumer reports
+-- Scope: Consumer CRUD queries, filtering, aggregations, joins, subqueries
 -- ============================================================================
--- TODO (Member 1): Add INSERT/SELECT/UPDATE/DELETE queries for Consumers and
--- aggregation queries for area-wise consumer counts and connection status.
+
+-- ----------------------------------------------------------------------------
+-- BASIC OPERATIONS
+-- ----------------------------------------------------------------------------
+
+-- 1. Display all distribution areas ordered by city and area name
+SELECT
+    a.area_id,
+    a.area_name,
+    a.city,
+    a.pincode
+FROM Areas AS a
+ORDER BY a.city ASC, a.area_name ASC;
+
+-- 2. Display all registered consumers ordered by consumer_id
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.address,
+    c.phone_number,
+    c.email,
+    c.connection_date,
+    c.consumer_type,
+    c.area_id
+FROM Consumers AS c
+ORDER BY c.consumer_id ASC;
+
+-- 3. Insert a new consumer (uses a dedicated temporary test record so existing
+--    sample data 1..24 remains untouched; cleaned up in Query 5)
+INSERT INTO Consumers (
+    consumer_name,
+    address,
+    phone_number,
+    email,
+    connection_date,
+    consumer_type,
+    area_id
+) VALUES (
+    'Siddharth Verma',
+    'Flat 101, Lotus Residency, Andheri West',
+    '+91-9899990101',
+    'siddharth.verma.test@example.in',
+    '2025-02-01',
+    'Domestic',
+    1
+);
+
+-- 4. Update consumer details (updates only the temporary test consumer inserted
+--    in Query 3 using the UNIQUE phone_number key; compatible with SQL_SAFE_UPDATES)
+UPDATE Consumers AS c
+SET
+    c.address       = 'Flat 205, Lotus Residency, Andheri West',
+    c.consumer_type = 'Commercial'
+WHERE c.phone_number = '+91-9899990101';
+
+-- 5. Delete a consumer safely (deletes only the temporary test consumer via
+--    UNIQUE key and LIMIT 1, preserving all core sample consumers 1..24)
+DELETE FROM Consumers
+WHERE phone_number = '+91-9899990101'
+LIMIT 1;
+
+-- 6. Search consumer by consumer_id (Primary Key lookup)
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.address,
+    c.phone_number,
+    c.email,
+    c.connection_date,
+    c.consumer_type,
+    c.area_id
+FROM Consumers AS c
+WHERE c.consumer_id = 5;
+
+-- 7. Search consumer by consumer_name (case-insensitive partial pattern match)
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.address,
+    c.phone_number,
+    c.email,
+    c.connection_date,
+    c.consumer_type,
+    c.area_id
+FROM Consumers AS c
+WHERE c.consumer_name LIKE '%Patel%';
+
+-- 8. Search consumer by phone_number (UNIQUE index lookup)
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.address,
+    c.phone_number,
+    c.email,
+    c.connection_date,
+    c.consumer_type,
+    c.area_id
+FROM Consumers AS c
+WHERE c.phone_number = '+91-9822020008';
+
+-- ----------------------------------------------------------------------------
+-- FILTERING
+-- ----------------------------------------------------------------------------
+
+-- 9. Display all consumers belonging to a particular area (area_id = 3)
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type,
+    c.phone_number,
+    c.connection_date,
+    c.area_id
+FROM Consumers AS c
+WHERE c.area_id = 3
+ORDER BY c.consumer_id ASC;
+
+-- 10. Display consumers filtered by consumer_type ('Industrial')
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.address,
+    c.phone_number,
+    c.email,
+    c.connection_date,
+    c.consumer_type,
+    c.area_id
+FROM Consumers AS c
+WHERE c.consumer_type = 'Industrial'
+ORDER BY c.consumer_name ASC;
+
+-- 11. Display consumers connected after a given date ('2022-01-01')
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type,
+    c.connection_date,
+    c.area_id
+FROM Consumers AS c
+WHERE c.connection_date > '2022-01-01'
+ORDER BY c.connection_date ASC;
+
+-- 12. Display active/inactive consumers (if the column exists)
+-- Note: The approved Consumers table in 01_areas_consumers.sql does not contain
+-- a connection_status column (operational status is managed on Meters). This
+-- metadata query checks information_schema safely without raising a column error.
+SELECT
+    col.TABLE_NAME   AS table_name,
+    col.COLUMN_NAME  AS status_column,
+    col.COLUMN_TYPE  AS column_type
+FROM information_schema.COLUMNS AS col
+WHERE col.TABLE_SCHEMA = 'discom_billing_system'
+  AND col.TABLE_NAME   = 'Consumers'
+  AND col.COLUMN_NAME IN ('connection_status', 'status');
+
+-- ----------------------------------------------------------------------------
+-- AGGREGATION
+-- ----------------------------------------------------------------------------
+
+-- 13. Count total registered consumers
+SELECT
+    COUNT(*) AS total_consumers
+FROM Consumers AS c;
+
+-- 14. Count consumers area-wise (includes areas with zero consumers via LEFT JOIN)
+SELECT
+    a.area_id,
+    a.area_name,
+    a.city,
+    COUNT(c.consumer_id) AS consumer_count
+FROM Areas AS a
+LEFT JOIN Consumers AS c
+    ON a.area_id = c.area_id
+GROUP BY a.area_id, a.area_name, a.city
+ORDER BY consumer_count DESC, a.area_id ASC;
+
+-- 15. Count consumers category-wise (by consumer_type)
+SELECT
+    c.consumer_type,
+    COUNT(*) AS consumer_count
+FROM Consumers AS c
+GROUP BY c.consumer_type
+ORDER BY consumer_count DESC;
+
+-- 16. Find the area(s) having the maximum number of consumers (handles ties)
+SELECT
+    a.area_id,
+    a.area_name,
+    a.city,
+    COUNT(c.consumer_id) AS consumer_count
+FROM Areas AS a
+INNER JOIN Consumers AS c
+    ON a.area_id = c.area_id
+GROUP BY a.area_id, a.area_name, a.city
+HAVING COUNT(c.consumer_id) = (
+    SELECT MAX(area_totals.total_count)
+    FROM (
+        SELECT COUNT(*) AS total_count
+        FROM Consumers
+        GROUP BY area_id
+    ) AS area_totals
+)
+ORDER BY a.area_id ASC;
+
+-- 17. Display areas having more than 2 consumers using HAVING
+SELECT
+    a.area_id,
+    a.area_name,
+    a.city,
+    COUNT(c.consumer_id) AS consumer_count
+FROM Areas AS a
+INNER JOIN Consumers AS c
+    ON a.area_id = c.area_id
+GROUP BY a.area_id, a.area_name, a.city
+HAVING COUNT(c.consumer_id) > 2
+ORDER BY consumer_count DESC, a.area_id ASC;
+
+-- ----------------------------------------------------------------------------
+-- JOINS
+-- ----------------------------------------------------------------------------
+
+-- 18. INNER JOIN between Areas and Consumers (only matched consumer-area pairs)
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type,
+    a.area_id,
+    a.area_name,
+    a.city
+FROM Areas AS a
+INNER JOIN Consumers AS c
+    ON a.area_id = c.area_id
+ORDER BY a.area_id ASC, c.consumer_id ASC;
+
+-- 19. LEFT JOIN between Areas and Consumers (lists all areas even if unpopulated)
+SELECT
+    a.area_id,
+    a.area_name,
+    a.city,
+    a.pincode,
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type
+FROM Areas AS a
+LEFT JOIN Consumers AS c
+    ON a.area_id = c.area_id
+ORDER BY a.area_id ASC, c.consumer_id ASC;
+
+-- 20. Display each consumer with their full area name, city, and pincode
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.address,
+    c.phone_number,
+    c.consumer_type,
+    a.area_name,
+    a.city,
+    a.pincode
+FROM Consumers AS c
+INNER JOIN Areas AS a
+    ON c.area_id = a.area_id
+ORDER BY c.consumer_id ASC;
+
+-- ----------------------------------------------------------------------------
+-- ADVANCED QUERIES
+-- ----------------------------------------------------------------------------
+
+-- 21. Subquery: Find consumers belonging to the area(s) with the highest consumer count
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type,
+    c.phone_number,
+    c.area_id
+FROM Consumers AS c
+WHERE c.area_id IN (
+    SELECT area_sub.area_id
+    FROM Consumers AS area_sub
+    GROUP BY area_sub.area_id
+    HAVING COUNT(*) = (
+        SELECT MAX(area_counts.cnt)
+        FROM (
+            SELECT COUNT(*) AS cnt
+            FROM Consumers
+            GROUP BY area_id
+        ) AS area_counts
+    )
+)
+ORDER BY c.area_id ASC, c.consumer_id ASC;
+
+-- 22. Find consumers belonging to areas in a particular city ('Pune')
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type,
+    c.phone_number,
+    a.area_name,
+    a.city,
+    a.pincode
+FROM Consumers AS c
+INNER JOIN Areas AS a
+    ON c.area_id = a.area_id
+WHERE a.city = 'Pune'
+ORDER BY a.area_name ASC, c.consumer_name ASC;
+
+-- 23. Sort all consumers alphabetically by consumer_name
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type,
+    c.phone_number,
+    c.email,
+    c.connection_date
+FROM Consumers AS c
+ORDER BY c.consumer_name ASC;
+
+-- 24. Find areas that currently have no consumers assigned (anti-join)
+SELECT
+    a.area_id,
+    a.area_name,
+    a.city,
+    a.pincode
+FROM Areas AS a
+LEFT JOIN Consumers AS c
+    ON a.area_id = c.area_id
+WHERE c.consumer_id IS NULL
+ORDER BY a.area_id ASC;
 
 
 -- ============================================================================

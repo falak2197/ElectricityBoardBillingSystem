@@ -6,18 +6,29 @@
 
 ## 1. `Areas` (Member 1)
 
-| Column Name | Data Type | Nullable | Key | Constraints / Default | Description |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `area_id` | _e.g., INT_ | NO | PK | _AUTO_INCREMENT_ | _Unique area identifier_ |
-| _column_2_ | _TBD_ | _TBD_ | _-_ | _TBD_ | _Add description_ |
+**Storage Engine:** `InnoDB` | **Charset:** `utf8mb4` (`utf8mb4_unicode_ci`) | **SQL Source:** `database/01_areas_consumers.sql`
+
+| Column Name | Data Type | Size | Key | Nullable | Constraints / Default | Description | Example Value |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `area_id` | `INT` | 4 bytes | PK | NO | `NOT NULL`, `AUTO_INCREMENT`, `PRIMARY KEY (pk_areas)` | Surrogate primary key uniquely identifying each distribution area. | `1` |
+| `area_name` | `VARCHAR` | 100 | — | NO | `NOT NULL`, `UNIQUE (uq_areas_location)` with `(area_name, city, pincode)`, `CHECK (CHAR_LENGTH(TRIM(area_name)) > 0)` | Name of the distribution locality, sector, or zone. | `Andheri West` |
+| `city` | `VARCHAR` | 100 | — | NO | `NOT NULL`, `UNIQUE (uq_areas_location)`, `CHECK (CHAR_LENGTH(TRIM(city)) > 0)`, `INDEX (idx_areas_city)` | City or town in which the distribution area is located. | `Mumbai` |
+| `pincode` | `VARCHAR` | 10 | — | NO | `NOT NULL`, `UNIQUE (uq_areas_location)`, `CHECK (pincode REGEXP '^[0-9]{5,10}$')` | Postal/PIN code of the area (stored as string to preserve leading zeros). | `400053` |
 
 ## 2. `Consumers` (Member 1)
 
-| Column Name | Data Type | Nullable | Key | Constraints / Default | Description |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `consumer_id` | _e.g., INT_ | NO | PK | _AUTO_INCREMENT_ | _Unique consumer identifier_ |
-| `area_id` | _e.g., INT_ | NO | FK | `REFERENCES Areas(area_id)` | _Assigned distribution area_ |
-| _column_3_ | _TBD_ | _TBD_ | _-_ | _TBD_ | _Add description_ |
+**Storage Engine:** `InnoDB` | **Charset:** `utf8mb4` (`utf8mb4_unicode_ci`) | **SQL Source:** `database/01_areas_consumers.sql`
+
+| Column Name | Data Type | Size | Key | Nullable | Constraints / Default | Description | Example Value |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `consumer_id` | `INT` | 4 bytes | PK | NO | `NOT NULL`, `AUTO_INCREMENT`, `PRIMARY KEY (pk_consumers)` | Surrogate primary key uniquely identifying each electricity consumer; referenced by `Meters` and `Bills`. | `1` |
+| `consumer_name` | `VARCHAR` | 100 | — | NO | `NOT NULL`, `CHECK (CHAR_LENGTH(TRIM(consumer_name)) > 0)` | Full name of the individual or organization holding the electricity connection. | `Aarav Kulkarni` |
+| `address` | `VARCHAR` | 255 | — | NO | `NOT NULL`, `CHECK (CHAR_LENGTH(TRIM(address)) > 0)` | Service and billing street address where electricity is supplied. | `Flat 402, Sea Breeze Apartments, Lokhandwala, Andheri West` |
+| `phone_number` | `VARCHAR` | 15 | UQ | NO | `NOT NULL`, `UNIQUE (uq_consumers_phone)`, `CHECK (phone_number REGEXP '^[0-9+ -]{7,15}$')` | Unique primary contact phone number of the consumer. | `+91-9820110001` |
+| `email` | `VARCHAR` | 100 | UQ | YES | `DEFAULT NULL`, `UNIQUE (uq_consumers_email)`, `CHECK (email IS NULL OR email LIKE '%_@_%._%')` | Optional unique email address for consumer correspondence; multiple `NULL` values allowed. | `aarav.kulkarni@example.in` |
+| `connection_date` | `DATE` | 3 bytes | — | NO | `NOT NULL` | Calendar date (`YYYY-MM-DD`) on which the electricity connection was registered/activated. | `2020-03-15` |
+| `consumer_type` | `VARCHAR` | 20 | — | NO | `NOT NULL`, `CHECK (consumer_type IN ('Domestic', 'Commercial', 'Industrial'))`, `INDEX (idx_consumers_type)` | Tariff classification category of the consumer connection. | `Domestic` |
+| `area_id` | `INT` | 4 bytes | FK | NO | `NOT NULL`, `FOREIGN KEY (fk_consumers_area) REFERENCES Areas(area_id) ON DELETE RESTRICT ON UPDATE CASCADE`, `INDEX (idx_consumers_area_id)` | Foreign key identifying the distribution area assigned to the consumer. | `1` |
 
 ## 3. `Tariff_Plans` (Member 2)
 

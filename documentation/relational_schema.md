@@ -6,8 +6,9 @@
 
 <!-- Replace placeholder attributes with the exact finalized column names from 01–04 SQL scripts. -->
 
-1. **Areas** (`area_id` [PK], ...)
-2. **Consumers** (`consumer_id` [PK], ..., `area_id` [FK -> Areas.area_id])
+1. **Areas** (<u>`area_id`</u> [PK], `area_name`, `city`, `pincode`)  
+   *(Composite Unique Key: `uq_areas_location (area_name, city, pincode)`)*
+2. **Consumers** (<u>`consumer_id`</u> [PK], `consumer_name`, `address`, `phone_number` [UNIQUE], `email` [UNIQUE, NULL], `connection_date`, `consumer_type`, `area_id` [FK -> `Areas.area_id`])
 3. **Tariff_Plans** (`tariff_id` [PK], ...)
 4. **Meters** (`meter_id` [PK], ..., `consumer_id` [FK -> Consumers.consumer_id], `tariff_id` [FK -> Tariff_Plans.tariff_id])
 5. **Meter_Readings** (`reading_id` [PK], ..., `meter_id` [FK -> Meters.meter_id])
@@ -29,4 +30,13 @@
 
 <!-- Document any composite keys, unique constraints, or derived attributes (if stored vs. computed). -->
 
-_To be added._
+### Member 1 (`Areas` & `Consumers`)
+- **Primary Keys:** `Areas.area_id` (`INT AUTO_INCREMENT`) and `Consumers.consumer_id` (`INT AUTO_INCREMENT`).
+- **Foreign Key:** `Consumers.area_id` references `Areas.area_id` with `ON DELETE RESTRICT ON UPDATE CASCADE` (`fk_consumers_area`), enforcing total participation on `Consumers` and preventing deletion of any `Areas` row while consumers are assigned to it.
+- **Unique Constraints:**
+  - `Areas`: composite `UNIQUE (area_name, city, pincode)` (`uq_areas_location`).
+  - `Consumers`: `UNIQUE (phone_number)` (`uq_consumers_phone`) and `UNIQUE (email)` (`uq_consumers_email`, allowing multiple `NULL` values).
+- **Domain / Check Constraints:** Non-empty trimmed strings on `area_name`, `city`, `consumer_name`, and `address`; 5–10 digit `pincode` regex; phone format regex; basic email format when non-null; `consumer_type IN ('Domestic', 'Commercial', 'Industrial')`.
+- **Derived Attributes:** None stored in `Areas` or `Consumers` (area-wise consumer counts are computed dynamically via `GROUP BY` queries in `07_queries.sql`).
+
+*(Members 2, 3, and 4 referential integrity summaries to be added.)*

@@ -6,9 +6,14 @@
 
 | Req ID | Requirement Description | Related Tables / Queries | Priority |
 | :--- | :--- | :--- | :--- |
-| FR-1.1 | _e.g., Register and manage distribution areas_ | `Areas` | _High/Medium_ |
-| FR-1.2 | _e.g., Add, update, and deactivate consumer accounts_ | `Consumers` | _High/Medium_ |
-| FR-1.3 | _e.g., Generate area-wise consumer reports_ | `07_queries.sql` | _Medium_ |
+| FR-1.1 | **Area Registration & Management:** Store and retrieve distribution areas (`area_name`, `city`, `pincode`) while preventing duplicate `(area_name, city, pincode)` entries and protecting areas with assigned consumers from deletion. | `Areas` (`01_areas_consumers.sql`, `05_sample_data.sql`, `07_queries.sql` Q1) | High |
+| FR-1.2 | **Consumer Registration:** Register new consumer accounts with mandatory personal/address details, unique phone number, optional unique email, connection date, valid `consumer_type`, and valid `area_id`. | `Consumers` (`01_areas_consumers.sql`, `05_sample_data.sql`, `07_queries.sql` Q3) | High |
+| FR-1.3 | **Consumer Information Updates & Safe Deletion:** Update existing consumer details (such as `address` and `consumer_type`) and safely remove targeted records using unique/primary keys. | `Consumers` (`07_queries.sql` Q4–Q5) | High |
+| FR-1.4 | **Consumer Search:** Look up consumers by `consumer_id` (primary key), `consumer_name` (partial `LIKE` match), or `phone_number` (unique key). | `Consumers` (`07_queries.sql` Q6–Q8) | High |
+| FR-1.5 | **Area-Wise & City-Wise Consumer Listing:** Retrieve consumers belonging to a specific `area_id` or `city`, list joined area-consumer pairs (`INNER JOIN` / `LEFT JOIN`), and identify areas without any assigned consumers. | `Areas`, `Consumers` (`07_queries.sql` Q9, Q18–Q20, Q22, Q24) | Medium |
+| FR-1.6 | **Consumer Categorization & Filtering:** Filter consumers by `consumer_type` (`Domestic`, `Commercial`, `Industrial`) or `connection_date`, and sort consumers alphabetically by name. | `Consumers` (`07_queries.sql` Q10–Q11, Q23), `consumer_details_view` (`06_views.sql`) | Medium |
+| FR-1.7 | **Consumer Count & Distribution Reports:** Compute total registered consumers, area-wise consumer counts, category-wise consumer counts, areas exceeding a consumer threshold (`HAVING`), and areas with the maximum consumer count. | `Areas`, `Consumers` (`07_queries.sql` Q13–Q17, Q21) | Medium |
+| FR-1.8 | **Consumer-Area Information Retrieval View:** Provide a unified virtual table (`consumer_details_view`) combining `Consumers` and `Areas` attributes for simplified querying by `city` or `consumer_type`. | `consumer_details_view` (`06_views.sql`) | Medium |
 
 ## 2. Meter, Tariff & Meter Reading Management (Member 2)
 

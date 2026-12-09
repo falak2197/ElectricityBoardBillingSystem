@@ -12,8 +12,59 @@ USE discom_billing_system;
 -- ============================================================================
 -- SECTION 1: Member 1 Views (Consumer & Area Summaries)
 -- ============================================================================
--- TODO (Member 1): Create views such as vw_area_consumer_summary or
--- vw_active_consumers_by_area.
+-- Purpose: Combines registered consumer account details with their assigned
+--          distribution area information into a single reusable virtual table.
+--          Simplifies downstream reporting and filtering by city, pincode,
+--          or consumer_type without repeating multi-table JOIN logic.
+CREATE OR REPLACE VIEW consumer_details_view AS
+SELECT
+    c.consumer_id     AS consumer_id,
+    c.consumer_name   AS consumer_name,
+    c.phone_number    AS phone_number,
+    c.email           AS email,
+    c.address         AS address,
+    c.connection_date AS connection_date,
+    c.consumer_type   AS consumer_type,
+    c.area_id         AS area_id,
+    a.area_name       AS area_name,
+    a.city            AS city,
+    a.pincode         AS pincode
+FROM Consumers AS c
+INNER JOIN Areas AS a
+    ON c.area_id = a.area_id;
+
+-- Usage & Verification Queries for consumer_details_view
+-- 1. Display all records from the view
+SELECT *
+FROM consumer_details_view
+ORDER BY consumer_id ASC;
+
+-- 2. Filter consumers by city using the view
+SELECT
+    consumer_id,
+    consumer_name,
+    phone_number,
+    consumer_type,
+    area_name,
+    city,
+    pincode
+FROM consumer_details_view
+WHERE city = 'Bengaluru'
+ORDER BY consumer_name ASC;
+
+-- 3. Filter consumers by consumer_type using the view
+SELECT
+    consumer_id,
+    consumer_name,
+    phone_number,
+    email,
+    connection_date,
+    consumer_type,
+    area_name,
+    city
+FROM consumer_details_view
+WHERE consumer_type = 'Commercial'
+ORDER BY city ASC, consumer_name ASC;
 
 
 -- ============================================================================
