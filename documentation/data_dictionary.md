@@ -34,25 +34,45 @@
 
 | Column Name | Data Type | Nullable | Key | Constraints / Default | Description |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `tariff_id` | _e.g., INT_ | NO | PK | _AUTO_INCREMENT_ | _Unique tariff plan identifier_ |
-| _column_2_ | _TBD_ | _TBD_ | _-_ | _TBD_ | _Add description_ |
+| `tariff_id` | `INT` | NO | PK | `AUTO_INCREMENT` | Unique tariff plan identifier |
+| `tariff_name` | `VARCHAR(100)` | NO | — | Trimmed value must be nonblank | Display name of the plan |
+| `consumer_type` | `VARCHAR(20)` | NO | — | Domestic, Commercial, or Industrial. Unique together with `effective_from`. | Category eligible for the plan |
+| `rate_per_unit` | `DECIMAL(8,2)` | NO | — | `CHECK (rate_per_unit >= 0)` | Charge in rupees per kilowatt-hour |
+| `fixed_charge` | `DECIMAL(10,2)` | NO | — | `CHECK (fixed_charge >= 0)` | Fixed charge in rupees |
+| `effective_from` | `DATE` | NO | — | Unique together with `consumer_type` | First date on which the plan applies |
+| `effective_to` | `DATE` | YES | — | `DEFAULT NULL`. If supplied, must be on or after `effective_from`. | Last date on which the plan applies. A `NULL` value means the plan is open-ended. |
 
 ## 4. `Meters` (Member 2)
 
 | Column Name | Data Type | Nullable | Key | Constraints / Default | Description |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `meter_id` | _e.g., INT_ | NO | PK | _AUTO_INCREMENT_ | _Unique meter identifier_ |
-| `consumer_id` | _e.g., INT_ | NO | FK | `REFERENCES Consumers(consumer_id)` | _Consumer owning the meter_ |
-| `tariff_id` | _e.g., INT_ | NO | FK | `REFERENCES Tariff_Plans(tariff_id)` | _Applicable tariff plan_ |
-| _column_4_ | _TBD_ | _TBD_ | _-_ | _TBD_ | _Add description_ |
+| `meter_id` | `INT` | NO | PK | `AUTO_INCREMENT` | Unique meter identifier |
+| `meter_number` | `VARCHAR(30)` | NO | UQ | `UNIQUE`. Trimmed value must be nonblank. | Meter's identifier as shown on the device |
+| `consumer_id` | `INT` | NO | FK | `REFERENCES Consumers(consumer_id) ON DELETE RESTRICT ON UPDATE CASCADE` | Consumer to whom the meter is assigned |
+| `installation_date` | `DATE` | NO | — | `NOT NULL` | Date the meter was installed |
+| `meter_type` | `VARCHAR(30)` | NO | — | Trimmed value must be nonblank | Type of meter installed |
+| `meter_status` | `VARCHAR(10)` | NO | — | Active or Inactive. `DEFAULT 'Active'`. | Current operational status |
 
 ## 5. `Meter_Readings` (Member 2)
 
 | Column Name | Data Type | Nullable | Key | Constraints / Default | Description |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `reading_id` | _e.g., INT_ | NO | PK | _AUTO_INCREMENT_ | _Unique reading identifier_ |
-| `meter_id` | _e.g., INT_ | NO | FK | `REFERENCES Meters(meter_id)` | _Meter being read_ |
-| _column_3_ | _TBD_ | _TBD_ | _-_ | _TBD_ | _Add description_ |
+| `reading_id` | `INT` | NO | PK | `AUTO_INCREMENT` | Unique reading identifier |
+| `meter_id` | `INT` | NO | FK | `REFERENCES Meters(meter_id) ON DELETE RESTRICT ON UPDATE CASCADE` | Meter being read |
+| `reading_date` | `DATE` | NO | — | One reading per meter per calendar month | Date the meter was read |
+| `previous_reading` | `DECIMAL(12,2)` | NO | — | `CHECK (previous_reading >= 0)` | Previous cumulative meter value in kilowatt-hours |
+| `current_reading` | `DECIMAL(12,2)` | NO | — | `CHECK (current_reading >= previous_reading)` | Current cumulative meter value in kilowatt-hours |
+| `units_consumed` | `DECIMAL(12,2)` | YES | — | Stored generated column equal to `current_reading - previous_reading` | Electricity used between the readings in kilowatt-hours |
+
+Both operands are required, so the generated `units_consumed` value is always present. The unique functional index on `meter_id` and `EXTRACT(YEAR_MONTH FROM reading_date)` enforces the monthly limit.
+
+### Member 2 sample data
+
+The sample data covers five tariff plans, eight meters for seven existing consumers, and 15 readings from November and December 2025. It includes active and inactive meters and both closed and open-ended tariff periods. [Sample data script, Section 2](../database/05_sample_data.sql)
+
+| Meter Number | Reading Date | Previous Reading (kWh) | Current Reading (kWh) | Units Consumed (kWh) | Applicable Rate per kWh | Fixed Charge |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| `DS-MTR-001` | `2025-12-31` | 1450.00 | 1700.00 | 250.00 | ₹6.00 | ₹100.00 |
 
 ## 6. `Bills` (Member 3)
 

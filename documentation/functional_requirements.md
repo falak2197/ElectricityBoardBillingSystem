@@ -19,9 +19,11 @@
 
 | Req ID | Requirement Description | Related Tables / Queries | Priority |
 | :--- | :--- | :--- | :--- |
-| FR-2.1 | _e.g., Maintain tariff plans by consumer category_ | `Tariff_Plans` | _High/Medium_ |
-| FR-2.2 | _e.g., Assign electricity meters to consumers_ | `Meters` | _High/Medium_ |
-| FR-2.3 | _e.g., Record monthly meter readings and compute consumption_ | `Meter_Readings` | _High/Medium_ |
+| FR-2.1 | Maintain tariff plans, per-unit rates, fixed charges, and effective dates for Domestic, Commercial, and Industrial consumers. Update a selected plan's rate. | `Tariff_Plans` (`02_meters_tariffs_readings.sql`, `07_queries.sql` Section 2) | High |
+| FR-2.2 | Register meters with unique meter numbers, link each meter to an existing consumer, and track its installation date, type, and status. | `Meters`, `Consumers` (`02_meters_tariffs_readings.sql`) | High |
+| FR-2.3 | Record a monthly reading per meter and calculate consumption as the current reading minus the previous reading. | `Meter_Readings` (`02_meters_tariffs_readings.sql`, `07_queries.sql` Section 2) | High |
+| FR-2.4 | Report monthly consumption and identify the highest-consuming consumers by total usage across their meters. Use `SUM`, `AVG`, `MAX`, `MIN`, `COUNT`, `GROUP BY`, and `HAVING` for consumption summaries and thresholds. | `vw_monthly_meter_consumption` (`06_views.sql`), `07_queries.sql` Section 2 | Medium |
+| FR-2.5 | Retrieve meter, consumer, reading, and applicable tariff details for a reading date and consumer category. | `Meters`, `Consumers`, `Meter_Readings`, `Tariff_Plans` (`07_queries.sql` Section 2) | High |
 
 ## 3. Bill Generation & Billing Management (Member 3)
 

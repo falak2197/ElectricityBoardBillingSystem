@@ -345,8 +345,135 @@ ORDER BY a.area_id ASC;
 -- SECTION 2: Member 2 — Meter, Tariff & Reading Management Queries
 -- Scope: Meter assignments, tariff lookups, monthly consumption calculations
 -- ============================================================================
--- TODO (Member 2): Add queries to calculate units consumed, identify high
--- consumption meters, and inspect tariff plan usage.
+
+-- 2.A. Record the next monthly reading for the sample meter.
+-- Use the latest recorded value as the previous reading and inspect the
+-- generated units_consumed before rolling back the example.
+START TRANSACTION;
+
+INSERT INTO Meter_Readings (meter_id, reading_date, previous_reading, current_reading)
+SELECT
+    m.meter_id,
+    LAST_DAY(DATE_ADD(r.reading_date, INTERVAL 1 MONTH)),
+    r.current_reading,
+    r.current_reading + 25.00
+FROM Meters AS m
+INNER JOIN Meter_Readings AS r ON r.meter_id = m.meter_id
+WHERE m.meter_number = 'DS-MTR-001'
+  AND m.meter_status = 'Active'
+ORDER BY r.reading_date DESC
+LIMIT 1;
+
+SELECT
+    reading_id,
+    meter_id,
+    reading_date,
+    previous_reading,
+    current_reading,
+    units_consumed
+FROM Meter_Readings
+WHERE reading_id = LAST_INSERT_ID()
+  AND ROW_COUNT() = 1;
+
+ROLLBACK;
+
+-- 2.B. Edit the rate on the future Domestic sample tariff and roll back.
+-- For an actual rate change after a tariff takes effect, add a new dated plan
+-- and end the old plan on the day before the new one starts.
+START TRANSACTION;
+
+UPDATE Tariff_Plans
+SET rate_per_unit = 7.25
+WHERE consumer_type = 'Domestic'
+  AND effective_from = '2027-01-01';
+
+SELECT tariff_id, tariff_name, consumer_type, effective_from, rate_per_unit
+FROM Tariff_Plans
+WHERE consumer_type = 'Domestic'
+  AND effective_from = '2027-01-01';
+
+ROLLBACK;
+
+-- Set the reporting month to its first day for Queries 2.C to 2.F.
+SET @member2_report_month = '2025-12-01';
+
+-- 2.C. Show the month's consumption for each meter.
+SELECT
+    reading_month,
+    consumer_id,
+    consumer_name,
+    meter_number,
+    reading_date,
+    previous_reading,
+    current_reading,
+    units_consumed
+FROM vw_monthly_meter_consumption
+WHERE reading_month = @member2_report_month
+ORDER BY consumer_id, meter_number;
+
+-- 2.D. Find the highest-consuming consumers for the month, including ties.
+-- Sum across each consumer's meters before ranking.
+WITH monthly_consumer_totals AS (
+    SELECT consumer_id, consumer_name, SUM(units_consumed) AS total_units
+    FROM vw_monthly_meter_consumption
+    WHERE reading_month = @member2_report_month
+    GROUP BY consumer_id, consumer_name
+), ranked_consumers AS (
+    SELECT
+        consumer_id,
+        consumer_name,
+        total_units,
+        DENSE_RANK() OVER (ORDER BY total_units DESC) AS consumption_rank
+    FROM monthly_consumer_totals
+)
+SELECT consumer_id, consumer_name, total_units
+FROM ranked_consumers
+WHERE consumption_rank = 1
+ORDER BY consumer_id;
+
+-- 2.E. Show monthly statistics for categories consuming at least 200 units.
+SELECT
+    reading_month,
+    consumer_type,
+    SUM(units_consumed) AS total_units,
+    ROUND(AVG(units_consumed), 2) AS average_units_per_reading,
+    MAX(units_consumed) AS highest_reading_units,
+    MIN(units_consumed) AS lowest_reading_units,
+    COUNT(*) AS reading_count
+FROM vw_monthly_meter_consumption
+WHERE reading_month = @member2_report_month
+GROUP BY reading_month, consumer_type
+HAVING SUM(units_consumed) >= 200
+ORDER BY total_units DESC, consumer_type;
+
+-- 2.F. Look up the tariff applicable to each reading's date and consumer type.
+-- Choose the latest eligible start date and show NULL when no tariff matches.
+SELECT
+    r.reading_id,
+    r.reading_date,
+    c.consumer_name,
+    c.consumer_type,
+    m.meter_number,
+    r.units_consumed,
+    t.tariff_id,
+    t.tariff_name,
+    t.rate_per_unit,
+    t.fixed_charge
+FROM Meter_Readings AS r
+INNER JOIN Meters AS m ON m.meter_id = r.meter_id
+INNER JOIN Consumers AS c ON c.consumer_id = m.consumer_id
+LEFT JOIN Tariff_Plans AS t ON t.tariff_id = (
+    SELECT eligible.tariff_id
+    FROM Tariff_Plans AS eligible
+    WHERE eligible.consumer_type = c.consumer_type
+      AND eligible.effective_from <= r.reading_date
+      AND (eligible.effective_to IS NULL OR eligible.effective_to >= r.reading_date)
+    ORDER BY eligible.effective_from DESC
+    LIMIT 1
+)
+WHERE r.reading_date >= @member2_report_month
+  AND r.reading_date < DATE_ADD(@member2_report_month, INTERVAL 1 MONTH)
+ORDER BY r.reading_date, m.meter_number, r.reading_id;
 
 
 -- ============================================================================

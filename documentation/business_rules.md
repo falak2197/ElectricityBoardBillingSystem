@@ -19,9 +19,13 @@
 
 | Rule ID | Business Rule | Enforcement Mechanism in MySQL |
 | :--- | :--- | :--- |
-| BR-2.1 | _e.g., Meter serial number must be unique._ | `UNIQUE` constraint |
-| BR-2.2 | _e.g., Current reading must be greater than or equal to previous reading._ | `CHECK` constraint |
-| BR-2.3 | _e.g., Only one reading per meter per billing month/year._ | Composite `UNIQUE` constraint |
+| BR-2.1 | Each meter has a unique meter number and belongs to an existing consumer. | `UNIQUE (meter_number)` and `Meters.consumer_id` foreign key |
+| BR-2.2 | Meter numbers, meter types, and tariff names must contain nonblank text. Meter status must be Active or Inactive and defaults to Active. | `NOT NULL`, `CHECK` constraints, and `DEFAULT 'Active'` |
+| BR-2.3 | Tariffs use the same three consumer categories as `Consumers`. Their per-unit rates and fixed charges must be nonnegative. | `CHECK` constraints on `consumer_type`, `rate_per_unit`, and `fixed_charge` |
+| BR-2.4 | Each tariff category can have only one plan starting on a given date. The end date is inclusive and must be on or after the start date. A missing end date marks an open-ended plan. | `UNIQUE (consumer_type, effective_from)` and `CHECK (effective_to IS NULL OR effective_to >= effective_from)` |
+| BR-2.5 | A meter can have one reading per calendar month. The previous reading must be nonnegative, and the current reading must be at least the previous reading. | Unique functional index on `meter_id` and `EXTRACT(YEAR_MONTH FROM reading_date)` and `CHECK` constraints on readings |
+| BR-2.6 | Units consumed equal the current reading minus the previous reading. | `units_consumed` stored generated column |
+| BR-2.7 | A tariff applies when its category matches the consumer's and its effective period includes the reading date. If periods overlap, the lookup returns the plan with the latest start date. Readings without an eligible plan remain visible with `NULL` tariff fields. | Date and category predicates in the tariff lookup (`07_queries.sql` Section 2) |
 
 ## 3. Billing Rules (Member 3)
 
@@ -80,8 +84,7 @@
 | Parent Table | Child Table | Foreign Key | ON DELETE | ON UPDATE | Rationale |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `Areas` | `Consumers` | `area_id` | `RESTRICT` | `CASCADE` | Prevents accidental deletion of a distribution area while consumers are assigned to it; propagates `area_id` updates automatically. |
-| `Consumers` | `Meters` | `consumer_id` | _TBD_ | _TBD_ | _Explain rule_ |
-| `Tariff_Plans` | `Meters` | `tariff_id` | _TBD_ | _TBD_ | _Explain rule_ |
-| `Meters` | `Meter_Readings` | `meter_id` | _TBD_ | _TBD_ | _Explain rule_ |
+| `Consumers` | `Meters` | `consumer_id` | `RESTRICT` | `CASCADE` | Keeps the consumer record for every assigned meter and propagates consumer ID updates. |
+| `Meters` | `Meter_Readings` | `meter_id` | `RESTRICT` | `CASCADE` | Keeps the meter record for every reading and propagates meter ID updates. |
 | `Meter_Readings` | `Bills` | `reading_id` | _TBD_ | _TBD_ | _Explain rule_ |
 | `Bills` | `Payments` | `bill_id` | `RESTRICT` | `CASCADE` | Prevents deleting any bill that already has recorded payments (preserving the financial audit trail); cascades `bill_id` updates if ever reassigned. |

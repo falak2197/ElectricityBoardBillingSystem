@@ -12,37 +12,82 @@
 USE discom_billing_system;
 
 -- ----------------------------------------------------------------------------
--- Table 3: Tariff_Plans
--- Description: Stores tariff categories, fixed charges, and rate slabs/units.
--- Suggested attributes to finalize in relational schema:
---   tariff_id (PK), tariff_code (UNIQUE), plan_name, consumer_category,
---   fixed_charge, rate_per_unit / slab definitions, effective_from, etc.
+-- Meters: Devices assigned to registered consumers.
 -- ----------------------------------------------------------------------------
--- TODO (Member 2): Add CREATE TABLE Tariff_Plans (...) statement below.
+CREATE TABLE IF NOT EXISTS Meters (
+    meter_id          INT          NOT NULL AUTO_INCREMENT,
+    meter_number      VARCHAR(30)  NOT NULL,
+    consumer_id       INT          NOT NULL,
+    installation_date DATE         NOT NULL,
+    meter_type        VARCHAR(30)  NOT NULL,
+    meter_status      VARCHAR(10)  NOT NULL DEFAULT 'Active',
+
+    CONSTRAINT pk_meters PRIMARY KEY (meter_id),
+    CONSTRAINT uq_meters_number UNIQUE (meter_number),
+    CONSTRAINT fk_meters_consumer FOREIGN KEY (consumer_id)
+        REFERENCES Consumers (consumer_id)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+    CONSTRAINT chk_meters_number_nonempty CHECK (CHAR_LENGTH(TRIM(meter_number)) > 0),
+    CONSTRAINT chk_meters_type_nonempty CHECK (CHAR_LENGTH(TRIM(meter_type)) > 0),
+    CONSTRAINT chk_meters_status CHECK (meter_status IN ('Active', 'Inactive')),
+
+    INDEX idx_meters_consumer_id (consumer_id)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;
 
 
 -- ----------------------------------------------------------------------------
--- Table 4: Meters
--- Description: Stores electricity meter devices assigned to consumers.
--- Suggested attributes to finalize in relational schema:
---   meter_id (PK), meter_serial_no (UNIQUE), consumer_id (FK -> Consumers),
---   tariff_id (FK -> Tariff_Plans), installation_date, meter_status, etc.
+-- Tariff_Plans: Rates by consumer category and effective dates.
+-- A NULL effective_to means the plan is open-ended. Both date bounds are
+-- inclusive. Lookup uses the latest effective_from if plans overlap.
 -- ----------------------------------------------------------------------------
--- TODO (Member 2): Add CREATE TABLE Meters (...) statement below.
+CREATE TABLE IF NOT EXISTS Tariff_Plans (
+    tariff_id      INT            NOT NULL AUTO_INCREMENT,
+    tariff_name    VARCHAR(100)   NOT NULL,
+    consumer_type  VARCHAR(20)    NOT NULL,
+    rate_per_unit  DECIMAL(8, 2)  NOT NULL,
+    fixed_charge   DECIMAL(10, 2) NOT NULL,
+    effective_from DATE           NOT NULL,
+    effective_to   DATE           NULL,
+
+    CONSTRAINT pk_tariff_plans PRIMARY KEY (tariff_id),
+    CONSTRAINT uq_tariff_plans_type_start UNIQUE (consumer_type, effective_from),
+    CONSTRAINT chk_tariff_plans_name_nonempty CHECK (CHAR_LENGTH(TRIM(tariff_name)) > 0),
+    CONSTRAINT chk_tariff_plans_consumer_type
+        CHECK (consumer_type IN ('Domestic', 'Commercial', 'Industrial')),
+    CONSTRAINT chk_tariff_plans_rate CHECK (rate_per_unit >= 0),
+    CONSTRAINT chk_tariff_plans_fixed_charge CHECK (fixed_charge >= 0),
+    CONSTRAINT chk_tariff_plans_dates CHECK (effective_to IS NULL OR effective_to >= effective_from)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;
 
 
 -- ----------------------------------------------------------------------------
--- Table 5: Meter_Readings
--- Description: Stores periodic/monthly meter readings and units consumed.
--- Suggested attributes to finalize in relational schema:
---   reading_id (PK), meter_id (FK -> Meters), billing_month, billing_year,
---   reading_date, previous_reading, current_reading, units_consumed, etc.
+-- Meter_Readings: Cumulative readings and their generated consumption in kWh.
+-- Requires MySQL 8.0.16+ for enforced CHECK constraints and functional indexes.
 -- ----------------------------------------------------------------------------
--- TODO (Member 2): Add CREATE TABLE Meter_Readings (...) statement below.
+CREATE TABLE IF NOT EXISTS Meter_Readings (
+    reading_id       INT            NOT NULL AUTO_INCREMENT,
+    meter_id         INT            NOT NULL,
+    reading_date     DATE           NOT NULL,
+    previous_reading DECIMAL(12, 2) NOT NULL,
+    current_reading  DECIMAL(12, 2) NOT NULL,
+    units_consumed   DECIMAL(12, 2) GENERATED ALWAYS AS (current_reading - previous_reading) STORED,
 
+    CONSTRAINT pk_meter_readings PRIMARY KEY (reading_id),
+    CONSTRAINT fk_meter_readings_meter FOREIGN KEY (meter_id)
+        REFERENCES Meters (meter_id)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+    CONSTRAINT chk_meter_readings_previous CHECK (previous_reading >= 0),
+    CONSTRAINT chk_meter_readings_current CHECK (current_reading >= previous_reading),
 
--- ----------------------------------------------------------------------------
--- Optional Indexes / Constraints
--- ----------------------------------------------------------------------------
--- TODO (Member 2): Add CHECK constraints (e.g., current_reading >= previous_reading),
--- unique reading constraints per meter/billing cycle, and indexes here.
+    -- The month key includes the year, so later years can use the same month.
+    UNIQUE INDEX uq_meter_readings_month (meter_id, (EXTRACT(YEAR_MONTH FROM reading_date))),
+    INDEX idx_meter_readings_date (reading_date)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;

@@ -70,8 +70,24 @@ ORDER BY city ASC, consumer_name ASC;
 -- ============================================================================
 -- SECTION 2: Member 2 Views (Meters, Tariffs & Consumption)
 -- ============================================================================
--- TODO (Member 2): Create views such as vw_meter_consumption_history or
--- vw_consumer_tariff_details.
+-- One row per meter and reading month, including historical readings from
+-- meters that are currently inactive.
+CREATE OR REPLACE VIEW vw_monthly_meter_consumption AS
+SELECT
+    r.reading_id,
+    m.meter_id,
+    m.meter_number,
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type,
+    DATE_SUB(r.reading_date, INTERVAL (DAYOFMONTH(r.reading_date) - 1) DAY) AS reading_month,
+    r.reading_date,
+    r.previous_reading,
+    r.current_reading,
+    r.units_consumed
+FROM Meter_Readings AS r
+INNER JOIN Meters AS m ON m.meter_id = r.meter_id
+INNER JOIN Consumers AS c ON c.consumer_id = m.consumer_id;
 
 
 -- ============================================================================

@@ -231,6 +231,93 @@ SELECT
     (SELECT COUNT(*) FROM Consumers c LEFT JOIN Areas a ON c.area_id = a.area_id WHERE a.area_id IS NULL) AS orphan_consumers;
 
 -- ============================================================================
+-- SECTION 2: Member 2 — Meter, Tariff & Reading Integrity Tests
+-- ============================================================================
+
+-- TC-2.01: Sample reading 9 generates 250.00 kWh (expect PASS).
+SELECT
+    reading_id,
+    previous_reading,
+    current_reading,
+    units_consumed,
+    CASE WHEN units_consumed = 250.00 THEN 'PASS' ELSE 'FAIL' END AS test_result
+FROM Meter_Readings
+WHERE reading_id = 9;
+
+-- TC-2.02: Reject a duplicate meter number (Error 1062, uq_meters_number).
+/*
+START TRANSACTION;
+INSERT INTO Meters (meter_number, consumer_id, installation_date, meter_type)
+VALUES ('DS-MTR-001', 1, '2025-11-01', 'Digital');
+ROLLBACK;
+*/
+
+-- TC-2.03: Reject a meter with no parent consumer (Error 1452, fk_meters_consumer).
+/*
+START TRANSACTION;
+INSERT INTO Meters (meter_number, consumer_id, installation_date, meter_type)
+VALUES ('DS-MTR-TEST', 99999, '2025-11-01', 'Digital');
+ROLLBACK;
+*/
+
+-- TC-2.04: Reject a reading with no parent meter (Error 1452, fk_meter_readings_meter).
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (meter_id, reading_date, previous_reading, current_reading)
+VALUES (99999, '2026-01-31', 0.00, 25.00);
+ROLLBACK;
+*/
+
+-- TC-2.05: Reject a second December reading dated December 15 for meter 1,
+-- which already has a December 31 reading (Error 1062, uq_meter_readings_month).
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (meter_id, reading_date, previous_reading, current_reading)
+VALUES (1, '2025-12-15', 1450.00, 1500.00);
+ROLLBACK;
+*/
+
+-- TC-2.06: Reject a negative previous reading (Error 3819, chk_meter_readings_previous).
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (meter_id, reading_date, previous_reading, current_reading)
+VALUES (1, '2026-01-31', -1.00, 5.00);
+ROLLBACK;
+*/
+
+-- TC-2.07: Reject a current reading below its previous value (Error 3819, chk_meter_readings_current).
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (meter_id, reading_date, previous_reading, current_reading)
+VALUES (1, '2026-01-31', 1700.00, 1699.00);
+ROLLBACK;
+*/
+
+-- TC-2.08: Reject a tariff end date before its start date (Error 3819, chk_tariff_plans_dates).
+/*
+START TRANSACTION;
+INSERT INTO Tariff_Plans (tariff_name, consumer_type, rate_per_unit, fixed_charge, effective_from, effective_to)
+VALUES ('Test tariff', 'Domestic', 6.00, 100.00, '2026-06-01', '2026-05-31');
+ROLLBACK;
+*/
+
+-- TC-2.09: Reject a negative per-unit tariff rate (Error 3819, chk_tariff_plans_rate).
+/*
+START TRANSACTION;
+INSERT INTO Tariff_Plans (tariff_name, consumer_type, rate_per_unit, fixed_charge, effective_from)
+VALUES ('Test tariff', 'Domestic', -1.00, 100.00, '2026-06-01');
+ROLLBACK;
+*/
+
+-- TC-2.10: Reject a negative fixed tariff charge (Error 3819, chk_tariff_plans_fixed_charge).
+/*
+START TRANSACTION;
+INSERT INTO Tariff_Plans (tariff_name, consumer_type, rate_per_unit, fixed_charge, effective_from)
+VALUES ('Test tariff', 'Domestic', 6.00, -1.00, '2026-06-01');
+ROLLBACK;
+*/
+
+-- ============================================================================
 -- TEST GROUP 1: Primary Key & Unique Constraint Tests
 -- ============================================================================
 -- TODO (Members 1-3): Test duplicate consumer_number, meter_serial_no, bill_number, etc.

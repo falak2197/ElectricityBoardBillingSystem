@@ -58,11 +58,49 @@ INSERT INTO Consumers (
 -- ============================================================================
 -- SECTION 2: Member 2 — Tariff_Plans, Meters & Meter_Readings
 -- ============================================================================
--- TODO (Member 2): Insert sample records into Tariff_Plans.
+-- Member 2: Tariff periods demonstrate a Domestic rate change in December.
+INSERT INTO Tariff_Plans (
+    tariff_id, tariff_name, consumer_type, rate_per_unit, fixed_charge, effective_from, effective_to
+) VALUES
+    (1, 'Domestic Standard',    'Domestic',   5.50,  90.00, '2025-01-01', '2025-11-30'),
+    (2, 'Domestic Revised',     'Domestic',   6.00, 100.00, '2025-12-01', '2026-12-31'),
+    (3, 'Commercial Standard',  'Commercial', 8.00, 200.00, '2025-01-01', NULL),
+    (4, 'Industrial Standard',  'Industrial', 9.50, 500.00, '2025-01-01', NULL),
+    (5, 'Domestic 2027',        'Domestic',   7.00, 110.00, '2027-01-01', NULL);
 
--- TODO (Member 2): Insert sample records into Meters.
+-- Member 2: Consumer 1 has two active meters. Meter 8 has historical usage.
+INSERT INTO Meters (
+    meter_id, meter_number, consumer_id, installation_date, meter_type, meter_status
+) VALUES
+    (1, 'DS-MTR-001',  1, '2020-03-15', 'Digital', 'Active'),
+    (2, 'DS-MTR-002',  2, '2021-07-22', 'Smart',   'Active'),
+    (3, 'DS-MTR-003',  4, '2019-11-05', 'Digital', 'Active'),
+    (4, 'DS-MTR-004',  8, '2019-06-14', 'Smart',   'Active'),
+    (5, 'DS-MTR-005', 12, '2021-10-11', 'Digital', 'Active'),
+    (6, 'DS-MTR-006', 15, '2020-02-17', 'Smart',   'Active'),
+    (7, 'DS-MTR-007',  1, '2023-06-01', 'Smart',   'Active'),
+    (8, 'DS-MTR-008', 18, '2024-03-14', 'Digital', 'Inactive');
 
--- TODO (Member 2): Insert sample records into Meter_Readings.
+-- Member 2: Each meter's next reading starts at its last recorded value.
+-- MySQL computes units_consumed from the two readings.
+INSERT INTO Meter_Readings (
+    reading_id, meter_id, reading_date, previous_reading, current_reading
+) VALUES
+    ( 1, 1, '2025-11-30',  1230.00,  1450.00),
+    ( 2, 2, '2025-11-30',  5680.00,  6280.00),
+    ( 3, 3, '2025-11-30',   860.00,  1030.00),
+    ( 4, 4, '2025-11-30', 38600.00, 40950.00),
+    ( 5, 5, '2025-11-30',  8000.00,  8360.00),
+    ( 6, 6, '2025-11-30', 27150.00, 28850.00),
+    ( 7, 7, '2025-11-30',   240.00,   320.00),
+    ( 8, 8, '2025-11-30',   640.00,   750.00),
+    ( 9, 1, '2025-12-31',  1450.00,  1700.00),
+    (10, 2, '2025-12-31',  6280.00,  6930.00),
+    (11, 3, '2025-12-31',  1030.00,  1225.50),
+    (12, 4, '2025-12-31', 40950.00, 43550.00),
+    (13, 5, '2025-12-31',  8360.00,  8750.00),
+    (14, 6, '2025-12-31', 28850.00, 30690.00),
+    (15, 7, '2025-12-31',   320.00,   410.00);
 
 
 -- ============================================================================
