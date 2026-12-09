@@ -1,0 +1,29 @@
+# OS-generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# Editor and IDE directories
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# MySQL Workbench backup, lock, and temporary files
+*.mwb.bak
+*.mwb.lock
+*.bak
+*.tmp
+*.log
+
+# Local database dumps and sensitive credentials
+*.dump
+*.sql.bak
+.env
+*.cnf
