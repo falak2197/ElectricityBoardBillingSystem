@@ -341,7 +341,85 @@ ROLLBACK;
 -- ============================================================================
 -- TEST GROUP 1: Primary Key & Unique Constraint Tests
 -- ============================================================================
--- TODO (Members 1-3): Test duplicate consumer_number, meter_serial_no, bill_number, etc.
+-- TODO (Members 1-2): See Sections 1 & 2 above for Areas, Consumers, Meters,
+-- Tariff_Plans, and Meter_Readings tests.
+
+-- ----------------------------------------------------------------------------
+-- Member 3 — Bills Integrity Tests (Group 1: PK & UNIQUE Constraints)
+-- ----------------------------------------------------------------------------
+
+-- Test Case ID: TC-3.01 [POSITIVE]
+-- Description:  Valid bill insertion referencing isolated test reading 901.
+-- Expected:     ACCEPTED (1 row inserted in Meter_Readings, 1 row in Bills),
+--               then rolled back cleanly without modifying sample data.
+-- MySQL Error:  N/A (Positive test)
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-TEST-901', 1, 901, 2,
+    '2026-02-01', '2026-02-16', 150.00, 900.00, 100.00, 45.00, 'Issued'
+);
+SELECT bill_id, bill_number, units_billed, energy_charges, fixed_charges, tax_amount, total_amount, bill_status
+FROM Bills
+WHERE bill_id = 901;
+ROLLBACK;
+
+-- Test Case ID: TC-3.02 [NEGATIVE]
+-- Description:  Reject duplicate Primary Key (bill_id = 1 already exists in Bills).
+-- Expected:     INSERT fails on PRIMARY KEY pk_bills.
+-- MySQL Error:  Error 1062 (23000) — Duplicate entry '1' for key 'bills.PRIMARY'
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    1, 'BILL-TEST-DUP-PK', 1, 901, 2,
+    '2026-02-01', '2026-02-16', 150.00, 900.00, 100.00, 45.00, 'Issued'
+);
+ROLLBACK;
+*/
+
+-- Test Case ID: TC-3.03 [NEGATIVE]
+-- Description:  Reject duplicate bill_number violating UNIQUE constraint uq_bills_number.
+-- Expected:     INSERT fails because 'BILL-202512-0001' already exists.
+-- MySQL Error:  Error 1062 (23000) — Duplicate entry 'BILL-202512-0001' for key 'bills.uq_bills_number'
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-202512-0001', 1, 901, 2,
+    '2026-02-01', '2026-02-16', 150.00, 900.00, 100.00, 45.00, 'Issued'
+);
+ROLLBACK;
+*/
+
+-- Test Case ID: TC-3.04 [NEGATIVE]
+-- Description:  Reject duplicate reading_id violating UNIQUE constraint uq_bills_reading
+--               (prevents generating two bills for the same meter reading).
+-- Expected:     INSERT fails because reading_id = 1 is already billed (bill_id = 8).
+-- MySQL Error:  Error 1062 (23000) — Duplicate entry '1' for key 'bills.uq_bills_reading'
+/*
+START TRANSACTION;
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-TEST-DUP-READ', 1, 1, 1,
+    '2025-12-02', '2025-12-17', 220.00, 1210.00, 90.00, 60.50, 'Issued'
+);
+ROLLBACK;
+*/
 
 -- ----------------------------------------------------------------------------
 -- Member 4 — Payment Integrity Tests (Group 1)
@@ -368,8 +446,64 @@ ROLLBACK;
 -- ============================================================================
 -- TEST GROUP 2: Foreign Key & Referential Integrity Tests
 -- ============================================================================
--- TODO (Members 1-3): Test inserting Consumers with invalid area_id, Bills with
--- invalid reading_id, and DELETE/UPDATE behavior on parent tables.
+-- TODO (Members 1-2): See Sections 1 & 2 above for Consumers, Meters, and
+-- Meter_Readings foreign key tests.
+
+-- ----------------------------------------------------------------------------
+-- Member 3 — Bills Integrity Tests (Group 2: Foreign Keys & Referential Integrity)
+-- ----------------------------------------------------------------------------
+
+-- Test Case ID: TC-3.05 [NEGATIVE]
+-- Description:  Reject invalid reading_id (99999) violating FOREIGN KEY fk_bills_reading.
+-- Expected:     INSERT fails because reading_id = 99999 does not exist in Meter_Readings.
+-- MySQL Error:  Error 1452 (23000) — Cannot add or update a child row: a foreign key constraint fails (fk_bills_reading)
+/*
+START TRANSACTION;
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-TEST-BAD-READ', 1, 99999, 2,
+    '2026-02-01', '2026-02-16', 150.00, 900.00, 100.00, 45.00, 'Issued'
+);
+ROLLBACK;
+*/
+
+-- Test Case ID: TC-3.06 [NEGATIVE]
+-- Description:  Reject invalid tariff_id (99999) violating FOREIGN KEY fk_bills_tariff.
+-- Expected:     INSERT fails because tariff_id = 99999 does not exist in Tariff_Plans.
+-- MySQL Error:  Error 1452 (23000) — Cannot add or update a child row: a foreign key constraint fails (fk_bills_tariff)
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-TEST-BAD-TARIFF', 1, 901, 99999,
+    '2026-02-01', '2026-02-16', 150.00, 900.00, 100.00, 45.00, 'Issued'
+);
+ROLLBACK;
+*/
+
+-- Test Case ID: TC-3.07 [NEGATIVE]
+-- Description:  Reject invalid consumer_id (99999) violating FOREIGN KEY fk_bills_consumer.
+-- Expected:     INSERT fails because consumer_id = 99999 does not exist in Consumers.
+-- MySQL Error:  Error 1452 (23000) — Cannot add or update a child row: a foreign key constraint fails (fk_bills_consumer)
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-TEST-BAD-CONS', 99999, 901, 2,
+    '2026-02-01', '2026-02-16', 150.00, 900.00, 100.00, 45.00, 'Issued'
+);
+ROLLBACK;
+*/
 
 -- ----------------------------------------------------------------------------
 -- Member 4 — Payment Integrity Tests (Group 2)
@@ -391,8 +525,138 @@ ROLLBACK;
 -- ============================================================================
 -- TEST GROUP 3: Domain & CHECK Constraint Tests
 -- ============================================================================
--- TODO (Members 1-3): Test negative units/amounts, current_reading < previous_reading,
--- and due_date < bill_date.
+-- TODO (Members 1-2): See Sections 1 & 2 above for Consumers, Tariff_Plans,
+-- and Meter_Readings CHECK constraint tests.
+
+-- ----------------------------------------------------------------------------
+-- Member 3 — Bills Integrity Tests (Group 3: NOT NULL & CHECK Constraints)
+-- ----------------------------------------------------------------------------
+
+-- Test Case ID: TC-3.08 [NEGATIVE]
+-- Description:  Reject NULL required values (e.g., bill_number = NULL, bill_date = NULL).
+-- Expected:     INSERT fails because mandatory Bills columns are NOT NULL.
+-- MySQL Error:  Error 1048 (23000) — Column 'bill_number' cannot be null
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, NULL, 1, 901, 2,
+    '2026-02-01', '2026-02-16', 150.00, 900.00, 100.00, 45.00, 'Issued'
+);
+ROLLBACK;
+*/
+
+-- Test Case ID: TC-3.09 [NEGATIVE]
+-- Description:  Reject negative units_billed violating chk_bills_units_nonneg.
+-- Expected:     INSERT fails because units_billed >= 0 is violated.
+-- MySQL Error:  Error 3819 (HY000) — Check constraint 'chk_bills_units_nonneg' is violated
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-TEST-NEG-UNIT', 1, 901, 2,
+    '2026-02-01', '2026-02-16', -10.00, 900.00, 100.00, 45.00, 'Issued'
+);
+ROLLBACK;
+*/
+
+-- Test Case ID: TC-3.10 [NEGATIVE]
+-- Description:  Reject negative energy_charges violating chk_bills_energy_nonneg.
+-- Expected:     INSERT fails because energy_charges >= 0 is violated.
+-- MySQL Error:  Error 3819 (HY000) — Check constraint 'chk_bills_energy_nonneg' is violated
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-TEST-NEG-ENG', 1, 901, 2,
+    '2026-02-01', '2026-02-16', 150.00, -100.00, 100.00, 45.00, 'Issued'
+);
+ROLLBACK;
+*/
+
+-- Test Case ID: TC-3.11 [NEGATIVE]
+-- Description:  Reject negative fixed_charges violating chk_bills_fixed_nonneg.
+-- Expected:     INSERT fails because fixed_charges >= 0 is violated.
+-- MySQL Error:  Error 3819 (HY000) — Check constraint 'chk_bills_fixed_nonneg' is violated
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-TEST-NEG-FIX', 1, 901, 2,
+    '2026-02-01', '2026-02-16', 150.00, 900.00, -50.00, 45.00, 'Issued'
+);
+ROLLBACK;
+*/
+
+-- Test Case ID: TC-3.12 [NEGATIVE]
+-- Description:  Reject negative tax_amount violating chk_bills_tax_nonneg.
+-- Expected:     INSERT fails because tax_amount >= 0 is violated.
+-- MySQL Error:  Error 3819 (HY000) — Check constraint 'chk_bills_tax_nonneg' is violated
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-TEST-NEG-TAX', 1, 901, 2,
+    '2026-02-01', '2026-02-16', 150.00, 900.00, 100.00, -5.00, 'Issued'
+);
+ROLLBACK;
+*/
+
+-- Test Case ID: TC-3.13 [NEGATIVE]
+-- Description:  Reject unsupported bill_status ('Pending') violating chk_bills_status.
+-- Expected:     INSERT fails because bill_status must be Draft, Issued, or Cancelled.
+-- MySQL Error:  Error 3819 (HY000) — Check constraint 'chk_bills_status' is violated
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-TEST-BAD-STAT', 1, 901, 2,
+    '2026-02-01', '2026-02-16', 150.00, 900.00, 100.00, 45.00, 'Pending'
+);
+ROLLBACK;
+*/
+
+-- Test Case ID: TC-3.14 [NEGATIVE]
+-- Description:  Reject due_date earlier than bill_date violating chk_bills_due_date.
+-- Expected:     INSERT fails because due_date >= bill_date is violated.
+-- MySQL Error:  Error 3819 (HY000) — Check constraint 'chk_bills_due_date' is violated
+/*
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-TEST-BAD-DUE', 1, 901, 2,
+    '2026-02-16', '2026-02-01', 150.00, 900.00, 100.00, 45.00, 'Issued'
+);
+ROLLBACK;
+*/
 
 -- ----------------------------------------------------------------------------
 -- Member 4 — Payment Integrity Tests (Group 3)
@@ -442,8 +706,157 @@ ROLLBACK;
 -- ============================================================================
 -- TEST GROUP 4: Business Logic & Consistency Checks
 -- ============================================================================
--- TODO (Member 3): Add verification SELECT query checking that every generated
--- bill matches its reading's units_consumed.
+
+-- ----------------------------------------------------------------------------
+-- Member 3 — Bills Integrity Tests (Group 4: Lifecycle, Defaults & Consistency)
+-- ----------------------------------------------------------------------------
+
+-- Test Case ID: TC-3.15 [POSITIVE]
+-- Description:  Valid UPDATE operation (transition Draft bill to Issued and extend due_date).
+-- Expected:     UPDATE succeeds (1 row affected), then rolled back cleanly.
+-- MySQL Error:  N/A (Positive test)
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-TEST-UPD-901', 1, 901, 2,
+    '2026-02-01', '2026-02-16', 150.00, 900.00, 100.00, 45.00, 'Draft'
+);
+UPDATE Bills
+SET bill_status = 'Issued',
+    due_date    = '2026-02-20'
+WHERE bill_id = 901;
+SELECT bill_id, bill_number, due_date, bill_status
+FROM Bills
+WHERE bill_id = 901;
+ROLLBACK;
+
+-- Test Case ID: TC-3.16 [POSITIVE]
+-- Description:  Valid DELETE operation where FK dependencies permit (isolated bill
+--               with zero payments). Note: deleting a paid bill (e.g., bill_id = 1)
+--               is blocked by fk_payments_bill (ON DELETE RESTRICT, Error 1451).
+-- Expected:     DELETE removes bill_id = 901 cleanly; 0 rows remain, then rolled back.
+-- MySQL Error:  N/A (Positive test)
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges, tax_amount, bill_status
+) VALUES (
+    901, 'BILL-TEST-DEL-901', 1, 901, 2,
+    '2026-02-01', '2026-02-16', 150.00, 900.00, 100.00, 45.00, 'Draft'
+);
+DELETE FROM Bills WHERE bill_id = 901;
+SELECT COUNT(*) AS remaining_test_bill_rows FROM Bills WHERE bill_id = 901;
+ROLLBACK;
+
+-- Test Case ID: TC-3.17 [POSITIVE]
+-- Description:  Default bill_status ('Issued'), default tax_amount (0.00), and
+--               STORED generated total_amount verification when omitted on INSERT.
+-- Expected:     bill_status defaults to 'Issued', tax_amount defaults to 0.00,
+--               and total_amount equals energy_charges + fixed_charges + tax_amount.
+-- MySQL Error:  N/A (Positive test)
+START TRANSACTION;
+INSERT INTO Meter_Readings (reading_id, meter_id, reading_date, previous_reading, current_reading)
+VALUES (901, 1, '2026-01-31', 1700.00, 1850.00);
+INSERT INTO Bills (
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges
+) VALUES (
+    901, 'BILL-TEST-DEF-901', 1, 901, 2,
+    '2026-02-01', '2026-02-16', 150.00, 900.00, 100.00
+);
+SELECT
+    bill_id,
+    tax_amount,
+    total_amount,
+    bill_status,
+    CASE
+        WHEN bill_status = 'Issued' AND tax_amount = 0.00 AND total_amount = 1000.00
+            THEN 'PASS'
+        ELSE 'FAIL'
+    END AS test_result
+FROM Bills
+WHERE bill_id = 901;
+ROLLBACK;
+
+-- Test Case ID: TC-3.18 [POSITIVE]
+-- Description:  Verify all Bills foreign keys (consumer_id, reading_id, tariff_id)
+--               reference valid parent rows with zero orphans.
+-- Expected:     0 orphan rows returned; reconciliation returns 'PASS'.
+-- MySQL Error:  N/A (Executable verification query)
+SELECT
+    COUNT(*) AS total_bills,
+    SUM(CASE WHEN c.consumer_id IS NULL THEN 1 ELSE 0 END) AS orphan_consumers,
+    SUM(CASE WHEN r.reading_id IS NULL THEN 1 ELSE 0 END)  AS orphan_readings,
+    SUM(CASE WHEN t.tariff_id IS NULL THEN 1 ELSE 0 END)   AS orphan_tariffs,
+    CASE
+        WHEN SUM(CASE WHEN c.consumer_id IS NULL OR r.reading_id IS NULL OR t.tariff_id IS NULL THEN 1 ELSE 0 END) = 0
+            THEN 'PASS'
+        ELSE 'FAIL'
+    END AS fk_integrity_result
+FROM Bills AS b
+LEFT JOIN Consumers AS c
+    ON b.consumer_id = c.consumer_id
+LEFT JOIN Meter_Readings AS r
+    ON b.reading_id = r.reading_id
+LEFT JOIN Tariff_Plans AS t
+    ON b.tariff_id = t.tariff_id;
+
+-- Test Case ID: TC-3.19 [POSITIVE]
+-- Description:  Verify no duplicate reading_id has been billed, every bill's
+--               units_billed matches Meter_Readings.units_consumed, consumer_id
+--               matches Meters.consumer_id, tariff matches consumer_type & reading
+--               effective dates, and charge math matches stored totals.
+-- Expected:     duplicate_readings = 0, mismatched_bills = 0, test_result = 'PASS'.
+-- MySQL Error:  N/A (Executable verification query)
+SELECT
+    COUNT(*) AS total_bills_checked,
+    (COUNT(*) - COUNT(DISTINCT b.reading_id)) AS duplicate_readings,
+    SUM(
+        CASE
+            WHEN b.units_billed <> r.units_consumed
+              OR b.consumer_id <> m.consumer_id
+              OR t.consumer_type <> c.consumer_type
+              OR r.reading_date < t.effective_from
+              OR (t.effective_to IS NOT NULL AND r.reading_date > t.effective_to)
+              OR b.energy_charges <> ROUND(b.units_billed * t.rate_per_unit, 2)
+              OR b.fixed_charges <> t.fixed_charge
+              OR b.total_amount <> (b.energy_charges + b.fixed_charges + b.tax_amount)
+            THEN 1 ELSE 0
+        END
+    ) AS mismatched_bills,
+    CASE
+        WHEN (COUNT(*) - COUNT(DISTINCT b.reading_id)) = 0
+         AND SUM(
+                CASE
+                    WHEN b.units_billed <> r.units_consumed
+                      OR b.consumer_id <> m.consumer_id
+                      OR t.consumer_type <> c.consumer_type
+                      OR r.reading_date < t.effective_from
+                      OR (t.effective_to IS NOT NULL AND r.reading_date > t.effective_to)
+                      OR b.energy_charges <> ROUND(b.units_billed * t.rate_per_unit, 2)
+                      OR b.fixed_charges <> t.fixed_charge
+                      OR b.total_amount <> (b.energy_charges + b.fixed_charges + b.tax_amount)
+                    THEN 1 ELSE 0
+                END
+             ) = 0
+            THEN 'PASS'
+        ELSE 'FAIL'
+    END AS billing_consistency_result
+FROM Bills AS b
+INNER JOIN Meter_Readings AS r
+    ON b.reading_id = r.reading_id
+INNER JOIN Meters AS m
+    ON r.meter_id = m.meter_id
+INNER JOIN Consumers AS c
+    ON m.consumer_id = c.consumer_id
+INNER JOIN Tariff_Plans AS t
+    ON b.tariff_id = t.tariff_id;
 
 -- ----------------------------------------------------------------------------
 -- Member 4 — Payment Integrity Tests (Group 4)

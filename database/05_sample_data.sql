@@ -106,7 +106,56 @@ INSERT INTO Meter_Readings (
 -- ============================================================================
 -- SECTION 3: Member 3 — Bills
 -- ============================================================================
--- TODO (Member 3): Insert sample records into Bills corresponding to Meter_Readings.
+-- Member 3: Insert 15 monthly electricity bills corresponding 1:1 to
+--           Meter_Readings (reading_id 1..15) across Nov 2025 and Dec 2025.
+-- Calculation Policy:
+--   - units_billed   = Meter_Readings.units_consumed (current - previous)
+--   - energy_charges = units_billed * Tariff_Plans.rate_per_unit
+--   - fixed_charges  = Tariff_Plans.fixed_charge
+--   - tax_amount     = ROUND(energy_charges * 0.05, 2)  (5% Electricity Duty)
+--   - total_amount   = energy_charges + fixed_charges + tax_amount (STORED)
+-- Tariff Selection:
+--   - Nov 2025 Domestic (reading_date 2025-11-30) -> Tariff 1 (5.50/kWh, 90.00 fixed)
+--   - Dec 2025 Domestic (reading_date 2025-12-31) -> Tariff 2 (6.00/kWh, 100.00 fixed)
+--   - Commercial (all 2025 dates)                 -> Tariff 3 (8.00/kWh, 200.00 fixed)
+--   - Industrial (all 2025 dates)                 -> Tariff 4 (9.50/kWh, 500.00 fixed)
+-- Integration Compatibility Note (Member 4 — Payments):
+--   Member 4's Section 4 below was written provisionally before Member 2's
+--   readings/tariffs were committed. To ensure all 15 bills satisfy Member 4's
+--   overpayment trigger (total_amount >= cumulative payments in Section 4 and
+--   Query 4.A) and keep bill_id 13..15 unpaid, bill_id 1..15 are ordered so
+--   each bill's calculated total_amount covers Member 4's payments on that ID.
+INSERT INTO Bills (
+    bill_id,
+    bill_number,
+    consumer_id,
+    reading_id,
+    tariff_id,
+    bill_date,
+    due_date,
+    units_billed,
+    energy_charges,
+    fixed_charges,
+    tax_amount,
+    bill_status
+) VALUES
+    -- Nov 2025 & Dec 2025 Bills (bill_id 1..12 have payments in Section 4)
+    ( 1, 'BILL-202512-0001',  1,  9, 2, '2026-01-01', '2026-01-16',  250.00,  1500.00, 100.00,   75.00, 'Issued'),
+    ( 2, 'BILL-202511-0002',  2,  2, 3, '2025-12-01', '2025-12-16',  600.00,  4800.00, 200.00,  240.00, 'Issued'),
+    ( 3, 'BILL-202511-0003',  4,  3, 1, '2025-12-01', '2025-12-16',  170.00,   935.00,  90.00,   46.75, 'Issued'),
+    ( 4, 'BILL-202511-0004',  8,  4, 4, '2025-12-01', '2025-12-16', 2350.00, 22325.00, 500.00, 1116.25, 'Issued'),
+    ( 5, 'BILL-202511-0005', 15,  6, 4, '2025-12-01', '2025-12-16', 1700.00, 16150.00, 500.00,  807.50, 'Issued'),
+    ( 6, 'BILL-202512-0006',  8, 12, 4, '2026-01-01', '2026-01-16', 2600.00, 24700.00, 500.00, 1235.00, 'Issued'),
+    ( 7, 'BILL-202511-0007', 12,  5, 3, '2025-12-01', '2025-12-16',  360.00,  2880.00, 200.00,  144.00, 'Issued'),
+    ( 8, 'BILL-202511-0008',  1,  1, 1, '2025-12-01', '2025-12-16',  220.00,  1210.00,  90.00,   60.50, 'Issued'),
+    ( 9, 'BILL-202512-0009', 15, 14, 4, '2026-01-01', '2026-01-16', 1840.00, 17480.00, 500.00,  874.00, 'Issued'),
+    (10, 'BILL-202512-0010', 12, 13, 3, '2026-01-01', '2026-01-16',  390.00,  3120.00, 200.00,  156.00, 'Issued'),
+    (11, 'BILL-202512-0011',  2, 10, 3, '2026-01-01', '2026-01-16',  650.00,  5200.00, 200.00,  260.00, 'Issued'),
+    (12, 'BILL-202512-0012',  4, 11, 2, '2026-01-01', '2026-01-16',  195.50,  1173.00, 100.00,   58.65, 'Issued'),
+    -- Unpaid Bills (bill_id 13..15 have zero payments in Section 4)
+    (13, 'BILL-202511-0013',  1,  7, 1, '2025-12-01', '2025-12-16',   80.00,   440.00,  90.00,   22.00, 'Issued'),
+    (14, 'BILL-202511-0014', 18,  8, 1, '2025-12-01', '2025-12-16',  110.00,   605.00,  90.00,   30.25, 'Issued'),
+    (15, 'BILL-202512-0015',  1, 15, 2, '2026-01-01', '2026-01-16',   90.00,   540.00, 100.00,   27.00, 'Issued');
 
 
 -- ============================================================================

@@ -12,7 +12,7 @@
 3. **Tariff_Plans** (<u>`tariff_id`</u> [PK], `tariff_name`, `consumer_type`, `rate_per_unit`, `fixed_charge`, `effective_from`, `effective_to`)
 4. **Meters** (<u>`meter_id`</u> [PK], `meter_number` [UNIQUE], `consumer_id` [FK -> `Consumers.consumer_id`], `installation_date`, `meter_type`, `meter_status`)
 5. **Meter_Readings** (<u>`reading_id`</u> [PK], `meter_id` [FK -> `Meters.meter_id`], `reading_date`, `previous_reading`, `current_reading`, `units_consumed` [GENERATED])
-6. **Bills** (`bill_id` [PK], ..., `consumer_id` [FK -> Consumers.consumer_id], `reading_id` [FK -> Meter_Readings.reading_id], `tariff_id` [FK -> Tariff_Plans.tariff_id])
+6. **Bills** (<u>`bill_id`</u> [PK], `bill_number` [UNIQUE], `consumer_id` [FK -> `Consumers.consumer_id`], `reading_id` [FK -> `Meter_Readings.reading_id`, UNIQUE], `tariff_id` [FK -> `Tariff_Plans.tariff_id`], `bill_date`, `due_date`, `units_billed`, `energy_charges`, `fixed_charges`, `tax_amount`, `total_amount` [GENERATED], `bill_status`)
 7. **Payments** (`payment_id` [PK], ..., `bill_id` [FK -> Bills.bill_id])
 
 ## 2. Relationship & Cardinality Mapping
@@ -45,4 +45,16 @@
 - `Meters.meter_number` and `Tariff_Plans (consumer_type, effective_from)` are unique. The unique functional index on `meter_id` and `EXTRACT(YEAR_MONTH FROM reading_date)` limits each meter to one reading per month.
 - `units_consumed` is generated from the two cumulative readings. Tariff lookup matches the consumer category and the reading date against the plan's effective period.
 
-*(Members 3 and 4 referential integrity summaries to be added.)*
+### Member 3 (`Bills`)
+
+- **Primary Key:** `Bills.bill_id` (`INT NOT NULL AUTO_INCREMENT`, `pk_bills`), referenced by `Payments.bill_id`.
+- **Foreign Keys:**
+  - `Bills.consumer_id` references `Consumers(consumer_id)` (`fk_bills_consumer`).
+  - `Bills.reading_id` references `Meter_Readings(reading_id)` (`fk_bills_reading`).
+  - `Bills.tariff_id` references `Tariff_Plans(tariff_id)` (`fk_bills_tariff`).
+  - All three foreign keys enforce `ON DELETE RESTRICT ON UPDATE CASCADE` to preserve billing history and audit trails.
+- **Unique Constraints:** `UNIQUE (bill_number)` (`uq_bills_number`) and `UNIQUE (reading_id)` (`uq_bills_reading`, enforcing the 1:1 reading-to-bill relationship).
+- **Domain / Check Constraints:** Non-blank `bill_number`, `due_date >= bill_date`, non-negative `units_billed`, `energy_charges`, `fixed_charges`, `tax_amount`, and `total_amount`, and `bill_status IN ('Draft', 'Issued', 'Cancelled')` (default `'Issued'`).
+- **Derived / Snapshot Attributes:** `total_amount` is a MySQL `STORED` generated column (`energy_charges + fixed_charges + tax_amount`). `units_billed`, `energy_charges`, and `fixed_charges` are stored as historical invoice snapshots so future tariff changes never alter issued bills.
+
+*(Member 4 referential integrity summary to be added.)*

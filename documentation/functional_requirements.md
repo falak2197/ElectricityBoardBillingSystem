@@ -29,9 +29,11 @@
 
 | Req ID | Requirement Description | Related Tables / Queries | Priority |
 | :--- | :--- | :--- | :--- |
-| FR-3.1 | _e.g., Generate monthly electricity bills from meter readings_ | `Bills` | _High/Medium_ |
-| FR-3.2 | _e.g., Calculate energy charges, fixed charges, and total payable_ | `Bills`, `Tariff_Plans` | _High/Medium_ |
-| FR-3.3 | _e.g., Produce monthly billing summary reports_ | `06_views.sql`, `07_queries.sql` | _Medium_ |
+| FR-3.1 | **Monthly Bill Generation & Duplicate Prevention:** Generate electricity bills from unbilled `Meter_Readings` while verifying that the billed consumer matches the meter's assigned consumer (`Meters.consumer_id`) and enforcing a strict 1:1 reading-to-bill mapping (`uq_bills_reading`, `NOT EXISTS`). | `Bills`, `Meter_Readings`, `Meters`, `Consumers` (`03_bills.sql`, `05_sample_data.sql`, `07_queries.sql` Q3.2, Q3.24) | High |
+| FR-3.2 | **Tariff Selection & Charge Calculation:** Select the valid tariff plan matching `Consumers.consumer_type` and `Meter_Readings.reading_date` within `[effective_from, effective_to]`, and compute `energy_charges = units_consumed * rate_per_unit`, `fixed_charges = fixed_charge`, `tax_amount`, and stored `total_amount = energy_charges + fixed_charges + tax_amount`. | `Bills`, `Tariff_Plans`, `Meter_Readings` (`03_bills.sql`, `07_queries.sql` Q3.2, Q3.20–Q3.21) | High |
+| FR-3.3 | **Historical Invoice Snapshot & Lifecycle Management:** Preserve historical billed units and charges on each `Bills` row regardless of subsequent `Tariff_Plans` edits, support `bill_status` transitions (`Draft`, `Issued`, `Cancelled`), search by `bill_id` or `bill_number`, and allow safe deletion only for isolated bills without `Payments`. | `Bills` (`03_bills.sql`, `07_queries.sql` Q3.1, Q3.3–Q3.6) | High |
+| FR-3.4 | **Consumer, Monthly, Date-Range & Status Reporting:** Retrieve bills filtered by `consumer_id`, billing month, `bill_date` range, `consumer_type`, `bill_status`, or `total_amount` thresholds, and identify highest/lowest/above-average bills and unbilled readings. | `Bills`, `Consumers`, `Meter_Readings` (`07_queries.sql` Q3.7–Q3.14, Q3.16, Q3.24–Q3.30) | Medium |
+| FR-3.5 | **Billing Aggregations & Consolidated Views:** Summarize total units billed, itemized charges, bill counts, averages, min/max totals by month, consumer (`GROUP BY ... HAVING`), and distribution area via reusable views (`vw_monthly_bill_details`, `vw_area_billing_summary`). | `vw_monthly_bill_details`, `vw_area_billing_summary` (`06_views.sql`, `07_queries.sql` Q3.15, Q3.17–Q3.19, Q3.22–Q3.23) | Medium |
 
 ## 4. Payment Management & Outstanding Dues (Member 4)
 

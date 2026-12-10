@@ -31,9 +31,14 @@
 
 | Rule ID | Business Rule | Enforcement Mechanism in MySQL |
 | :--- | :--- | :--- |
-| BR-3.1 | _e.g., A bill must reference a valid meter reading._ | `FOREIGN KEY` + `UNIQUE` |
-| BR-3.2 | _e.g., Due date cannot precede the bill date._ | `CHECK (due_date >= bill_date)` |
-| BR-3.3 | _e.g., Total bill amount must be non-negative._ | `CHECK` constraint |
+| BR-3.1 | **One-to-One Meter Reading Billing:** Every bill must reference a valid `Meter_Readings.reading_id`, and at most one bill may be generated for a given meter reading. | `reading_id INT NOT NULL` + `FOREIGN KEY (fk_bills_reading)` + `UNIQUE (uq_bills_reading)` |
+| BR-3.2 | **Unique Non-Blank Bill Number:** Every bill must carry a non-empty, globally unique invoice identifier (`bill_number`). | `bill_number VARCHAR(30) NOT NULL` + `UNIQUE (uq_bills_number)` + `CHECK (chk_bills_number_nonempty)` |
+| BR-3.3 | **Valid Consumer & Tariff References:** Every bill must link to an existing consumer in `Consumers` and an existing tariff plan in `Tariff_Plans`. During bill generation, the billed `consumer_id` must match the meter owner (`Meters.consumer_id`) and the selected tariff must match `consumer_type` and cover `reading_date` (`effective_from <= reading_date <= effective_to`). | `FOREIGN KEY (fk_bills_consumer)`, `FOREIGN KEY (fk_bills_tariff)`, bill-generation `JOIN`/predicate logic (`07_queries.sql` Q3.2), and consistency verification (`08_integrity_testing.sql` `TC-3.19`) |
+| BR-3.4 | **Due Date Validity:** A bill's payment `due_date` cannot precede its `bill_date`. | `CHECK (due_date >= bill_date)` (`chk_bills_due_date`) |
+| BR-3.5 | **Non-Negative Units & Charge Components:** `units_billed`, `energy_charges`, `fixed_charges`, `tax_amount`, and `total_amount` must all be non-negative (`>= 0`). | `CHECK` constraints (`chk_bills_units_nonneg`, `chk_bills_energy_nonneg`, `chk_bills_fixed_nonneg`, `chk_bills_tax_nonneg`, `chk_bills_total_nonneg`) |
+| BR-3.6 | **Computed Total Payable:** `total_amount` is strictly `energy_charges + fixed_charges + tax_amount`, where `energy_charges = units_billed * rate_per_unit`, `fixed_charges = Tariff_Plans.fixed_charge`, and `tax_amount` defaults to `0.00` (5% Electricity Duty on `energy_charges` in sample data). | `total_amount DECIMAL(10, 2) GENERATED ALWAYS AS (energy_charges + fixed_charges + tax_amount) STORED` |
+| BR-3.7 | **Historical Snapshot Preservation:** Billed units and charge amounts are stored on `Bills` at generation time so subsequent `Tariff_Plans` edits never alter historical bills. | Stored snapshot columns (`units_billed`, `energy_charges`, `fixed_charges`, `tax_amount`, `total_amount`) in `Bills` |
+| BR-3.8 | **Bill Lifecycle Status vs. Payment Status:** `bill_status` tracks invoice lifecycle (`'Draft'`, `'Issued'`, `'Cancelled'`, defaulting to `'Issued'`), while payment settlement status (`'Unpaid'`, `'Partially Paid'`, `'Fully Paid'`) is derived dynamically in Member 4's `vw_outstanding_dues`. | `DEFAULT 'Issued'` + `CHECK (bill_status IN ('Draft', 'Issued', 'Cancelled'))` (`chk_bills_status`) |
 
 ## 4. Payment & Outstanding Dues Rules (Member 4)
 
@@ -86,5 +91,7 @@
 | `Areas` | `Consumers` | `area_id` | `RESTRICT` | `CASCADE` | Prevents accidental deletion of a distribution area while consumers are assigned to it; propagates `area_id` updates automatically. |
 | `Consumers` | `Meters` | `consumer_id` | `RESTRICT` | `CASCADE` | Keeps the consumer record for every assigned meter and propagates consumer ID updates. |
 | `Meters` | `Meter_Readings` | `meter_id` | `RESTRICT` | `CASCADE` | Keeps the meter record for every reading and propagates meter ID updates. |
-| `Meter_Readings` | `Bills` | `reading_id` | _TBD_ | _TBD_ | _Explain rule_ |
+| `Consumers` | `Bills` | `consumer_id` | `RESTRICT` | `CASCADE` | Prevents deleting a consumer who has generated bills; cascades `consumer_id` updates. |
+| `Meter_Readings` | `Bills` | `reading_id` | `RESTRICT` | `CASCADE` | Prevents deleting a meter reading once a bill has been generated for it; cascades `reading_id` updates. |
+| `Tariff_Plans` | `Bills` | `tariff_id` | `RESTRICT` | `CASCADE` | Prevents deleting a tariff plan referenced by historical bills; cascades `tariff_id` updates. |
 | `Bills` | `Payments` | `bill_id` | `RESTRICT` | `CASCADE` | Prevents deleting any bill that already has recorded payments (preserving the financial audit trail); cascades `bill_id` updates if ever reassigned. |

@@ -72,7 +72,8 @@ CREATE TABLE IF NOT EXISTS Bills (
     INDEX idx_bills_consumer_id (consumer_id),
     INDEX idx_bills_tariff_id (tariff_id),
     INDEX idx_bills_bill_date (bill_date),
-    INDEX idx_bills_due_date (due_date)
+    INDEX idx_bills_due_date (due_date),
+    INDEX idx_bills_status (bill_status)
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_unicode_ci;

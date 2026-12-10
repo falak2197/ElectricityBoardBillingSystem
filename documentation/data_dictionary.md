@@ -76,11 +76,27 @@ The sample data covers five tariff plans, eight meters for seven existing consum
 
 ## 6. `Bills` (Member 3)
 
+**Storage Engine:** `InnoDB` | **Charset:** `utf8mb4` (`utf8mb4_unicode_ci`) | **SQL Source:** [`database/03_bills.sql`](../database/03_bills.sql)
+
 | Column Name | Data Type | Nullable | Key | Constraints / Default | Description |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `bill_id` | _e.g., INT_ | NO | PK | _AUTO_INCREMENT_ | _Unique bill identifier_ |
-| `reading_id` | _e.g., INT_ | NO | FK | `REFERENCES Meter_Readings(reading_id)` | _Source meter reading_ |
-| _column_3_ | _TBD_ | _TBD_ | _-_ | _TBD_ | _Add description_ |
+| `bill_id` | `INT` | NO | PK | `NOT NULL`, `AUTO_INCREMENT`, `PRIMARY KEY (pk_bills)` | Surrogate primary key uniquely identifying each generated electricity bill; referenced by `Payments.bill_id`. |
+| `bill_number` | `VARCHAR(30)` | NO | UQ | `NOT NULL`, `UNIQUE (uq_bills_number)`, `CHECK (CHAR_LENGTH(TRIM(bill_number)) > 0)` (`chk_bills_number_nonempty`) | Unique DISCOM invoice number assigned to the bill (e.g., `BILL-202512-0001`). |
+| `consumer_id` | `INT` | NO | FK, MUL | `NOT NULL`, `FOREIGN KEY (fk_bills_consumer) REFERENCES Consumers(consumer_id) ON DELETE RESTRICT ON UPDATE CASCADE`, `INDEX (idx_bills_consumer_id)` | Consumer account being billed. |
+| `reading_id` | `INT` | NO | FK, UQ | `NOT NULL`, `UNIQUE (uq_bills_reading)`, `FOREIGN KEY (fk_bills_reading) REFERENCES Meter_Readings(reading_id) ON DELETE RESTRICT ON UPDATE CASCADE` | Source meter reading for the bill; `UNIQUE` enforces a 1:1 relationship per meter reading. |
+| `tariff_id` | `INT` | NO | FK, MUL | `NOT NULL`, `FOREIGN KEY (fk_bills_tariff) REFERENCES Tariff_Plans(tariff_id) ON DELETE RESTRICT ON UPDATE CASCADE`, `INDEX (idx_bills_tariff_id)` | Tariff plan applied when the bill was generated. |
+| `bill_date` | `DATE` | NO | MUL | `NOT NULL`, `INDEX (idx_bills_bill_date)` | Calendar date (`YYYY-MM-DD`) on which the bill was generated/issued. |
+| `due_date` | `DATE` | NO | MUL | `NOT NULL`, `CHECK (due_date >= bill_date)` (`chk_bills_due_date`), `INDEX (idx_bills_due_date)` | Payment deadline date; must be on or after `bill_date`. |
+| `units_billed` | `DECIMAL(12, 2)` | NO | — | `NOT NULL`, `CHECK (units_billed >= 0)` (`chk_bills_units_nonneg`) | Historical snapshot of electricity units (kWh) billed, matching `Meter_Readings.units_consumed`. |
+| `energy_charges` | `DECIMAL(10, 2)` | NO | — | `NOT NULL`, `CHECK (energy_charges >= 0)` (`chk_bills_energy_nonneg`) | Historical energy charge (`units_billed * rate_per_unit`) in rupees. |
+| `fixed_charges` | `DECIMAL(10, 2)` | NO | — | `NOT NULL`, `CHECK (fixed_charges >= 0)` (`chk_bills_fixed_nonneg`) | Historical fixed monthly charge copied from `Tariff_Plans.fixed_charge` at billing time. |
+| `tax_amount` | `DECIMAL(10, 2)` | NO | — | `NOT NULL`, `DEFAULT 0.00`, `CHECK (tax_amount >= 0)` (`chk_bills_tax_nonneg`) | Applicable electricity duty/tax in rupees (5% of `energy_charges` in sample data). |
+| `total_amount` | `DECIMAL(10, 2)` | NO | — | `GENERATED ALWAYS AS (energy_charges + fixed_charges + tax_amount) STORED`, `CHECK (total_amount >= 0)` (`chk_bills_total_nonneg`) | Total payable bill amount computed automatically by MySQL and stored for indexing/FK trigger checks (`Payments`). |
+| `bill_status` | `VARCHAR(20)` | NO | MUL | `NOT NULL`, `DEFAULT 'Issued'`, `CHECK (bill_status IN ('Draft', 'Issued', 'Cancelled'))` (`chk_bills_status`), `INDEX (idx_bills_status)` | Bill document lifecycle status (`Draft`, `Issued`, or `Cancelled`). Separate from dynamic payment settlement status (`Unpaid`, `Partially Paid`, `Fully Paid`) in `vw_outstanding_dues`. |
+
+### Table-Level Notes (`Bills`)
+- **Historical Snapshot Preservation:** `units_billed`, `energy_charges`, `fixed_charges`, `tax_amount`, and `total_amount` preserve exact billed values so later tariff plan updates never alter previously issued bills.
+- **Issuance Status vs. Payment Settlement Status:** `Bills.bill_status` tracks whether the invoice itself is `Draft`, `Issued`, or `Cancelled`, whereas payment settlement (`Unpaid`, `Partially Paid`, `Fully Paid`) is derived dynamically in Member 4's `vw_outstanding_dues`.
 
 ## 7. `Payments` (Member 4)
 

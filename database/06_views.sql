@@ -93,8 +93,124 @@ INNER JOIN Consumers AS c ON c.consumer_id = m.consumer_id;
 -- ============================================================================
 -- SECTION 3: Member 3 Views (Monthly Billing & Charges)
 -- ============================================================================
--- TODO (Member 3): Create views such as vw_monthly_bill_details or
--- vw_area_billing_summary.
+
+-- ----------------------------------------------------------------------------
+-- View 3.1: vw_monthly_bill_details
+-- Purpose:  Combines Bills, Meter_Readings, Meters, Consumers, and Tariff_Plans
+--           into a single consolidated invoice view showing meter reading
+--           consumption, tariff rates, itemized charges, and bill lifecycle
+--           status (Draft / Issued / Cancelled).
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW vw_monthly_bill_details AS
+SELECT
+    b.bill_id,
+    b.bill_number,
+    b.consumer_id,
+    c.consumer_name,
+    c.consumer_type,
+    m.meter_number,
+    r.reading_id,
+    r.reading_date,
+    r.units_consumed,
+    b.units_billed,
+    t.tariff_id,
+    t.tariff_name,
+    t.rate_per_unit,
+    b.energy_charges,
+    b.fixed_charges,
+    b.tax_amount,
+    b.total_amount,
+    b.bill_date,
+    b.due_date,
+    b.bill_status
+FROM Bills AS b
+INNER JOIN Meter_Readings AS r
+    ON b.reading_id = r.reading_id
+INNER JOIN Meters AS m
+    ON r.meter_id = m.meter_id
+INNER JOIN Consumers AS c
+    ON b.consumer_id = c.consumer_id
+INNER JOIN Tariff_Plans AS t
+    ON b.tariff_id = t.tariff_id;
+
+-- ----------------------------------------------------------------------------
+-- View 3.2: vw_area_billing_summary
+-- Purpose:  Summarizes consumer counts, generated bill counts, total units
+--           billed, itemized charges, and total billed amount per distribution
+--           area (including areas with zero bills via LEFT JOIN).
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW vw_area_billing_summary AS
+SELECT
+    a.area_id,
+    a.area_name,
+    a.city,
+    a.pincode,
+    COUNT(DISTINCT c.consumer_id)               AS registered_consumers,
+    COUNT(b.bill_id)                            AS total_bills,
+    COALESCE(SUM(b.units_billed), 0.00)         AS total_units_billed,
+    COALESCE(SUM(b.energy_charges), 0.00)       AS total_energy_charges,
+    COALESCE(SUM(b.fixed_charges), 0.00)        AS total_fixed_charges,
+    COALESCE(SUM(b.tax_amount), 0.00)           AS total_tax_amount,
+    COALESCE(SUM(b.total_amount), 0.00)         AS total_billed_amount,
+    ROUND(COALESCE(AVG(b.total_amount), 0.00), 2) AS average_bill_amount
+FROM Areas AS a
+LEFT JOIN Consumers AS c
+    ON a.area_id = c.area_id
+LEFT JOIN Bills AS b
+    ON c.consumer_id = b.consumer_id
+GROUP BY
+    a.area_id,
+    a.area_name,
+    a.city,
+    a.pincode;
+
+-- Usage & Verification Queries for Member 3 Views
+-- 1. Display all monthly bill details ordered by bill_date and bill_id
+SELECT
+    bill_id,
+    bill_number,
+    consumer_name,
+    consumer_type,
+    meter_number,
+    reading_date,
+    units_consumed,
+    tariff_name,
+    rate_per_unit,
+    energy_charges,
+    fixed_charges,
+    tax_amount,
+    total_amount,
+    bill_date,
+    due_date,
+    bill_status
+FROM vw_monthly_bill_details
+ORDER BY bill_date ASC, bill_id ASC;
+
+-- 2. Filter monthly bill details for December 2025 readings (billed Jan 2026)
+SELECT
+    bill_id,
+    bill_number,
+    consumer_name,
+    meter_number,
+    units_consumed,
+    total_amount,
+    bill_status
+FROM vw_monthly_bill_details
+WHERE reading_date BETWEEN '2025-12-01' AND '2025-12-31'
+ORDER BY total_amount DESC;
+
+-- 3. Display area-wise billing summary ordered by total_billed_amount DESC
+SELECT
+    area_id,
+    area_name,
+    city,
+    registered_consumers,
+    total_bills,
+    total_units_billed,
+    total_billed_amount,
+    average_bill_amount
+FROM vw_area_billing_summary
+ORDER BY total_billed_amount DESC, area_id ASC;
 
 
 -- ============================================================================

@@ -480,8 +480,574 @@ ORDER BY r.reading_date, m.meter_number, r.reading_id;
 -- SECTION 3: Member 3 — Bill Generation & Billing Management Queries
 -- Scope: Bill generation logic, electricity charge calculations, monthly reports
 -- ============================================================================
--- TODO (Member 3): Add queries for generating/calculating bill amounts from
--- meter readings and tariffs, and generating monthly billing reports.
+
+-- ----------------------------------------------------------------------------
+-- BASIC OPERATIONS (Queries 3.1 - 3.8)
+-- ----------------------------------------------------------------------------
+
+-- Query 3.1: Display all generated bills ordered by bill_id
+SELECT
+    b.bill_id,
+    b.bill_number,
+    b.consumer_id,
+    b.reading_id,
+    b.tariff_id,
+    b.bill_date,
+    b.due_date,
+    b.units_billed,
+    b.energy_charges,
+    b.fixed_charges,
+    b.tax_amount,
+    b.total_amount,
+    b.bill_status
+FROM Bills AS b
+ORDER BY b.bill_id ASC;
+
+-- Query 3.2: Insert a test bill using automated bill generation logic
+-- Purpose:   Inserts an isolated temporary reading for Meter 1 (Jan 2026) and
+--            generates a Draft bill by looking up the consumer via Meters and
+--            selecting the tariff valid for consumer_type and reading_date.
+--            NOT EXISTS prevents duplicate billing for the same reading_id.
+-- Note:      Cleaned up safely in Query 3.4 so baseline sample data stays intact.
+INSERT INTO Meter_Readings (meter_id, reading_date, previous_reading, current_reading)
+VALUES (1, '2026-01-31', 1700.00, 1900.00);
+
+SET @m3_test_reading_id = LAST_INSERT_ID();
+
+INSERT INTO Bills (
+    bill_number,
+    consumer_id,
+    reading_id,
+    tariff_id,
+    bill_date,
+    due_date,
+    units_billed,
+    energy_charges,
+    fixed_charges,
+    tax_amount,
+    bill_status
+)
+SELECT
+    'BILL-TEST-202601-9001'                                  AS bill_number,
+    c.consumer_id                                            AS consumer_id,
+    r.reading_id                                             AS reading_id,
+    t.tariff_id                                              AS tariff_id,
+    '2026-02-01'                                             AS bill_date,
+    '2026-02-16'                                             AS due_date,
+    r.units_consumed                                         AS units_billed,
+    ROUND(r.units_consumed * t.rate_per_unit, 2)             AS energy_charges,
+    t.fixed_charge                                           AS fixed_charges,
+    ROUND((r.units_consumed * t.rate_per_unit) * 0.05, 2)    AS tax_amount,
+    'Draft'                                                  AS bill_status
+FROM Meter_Readings AS r
+INNER JOIN Meters AS m
+    ON r.meter_id = m.meter_id
+INNER JOIN Consumers AS c
+    ON m.consumer_id = c.consumer_id
+INNER JOIN Tariff_Plans AS t
+    ON t.tariff_id = (
+        SELECT eligible.tariff_id
+        FROM Tariff_Plans AS eligible
+        WHERE eligible.consumer_type = c.consumer_type
+          AND eligible.effective_from <= r.reading_date
+          AND (eligible.effective_to IS NULL OR eligible.effective_to >= r.reading_date)
+        ORDER BY eligible.effective_from DESC
+        LIMIT 1
+    )
+WHERE r.reading_id = @m3_test_reading_id
+  AND NOT EXISTS (
+      SELECT 1
+      FROM Bills AS existing_bill
+      WHERE existing_bill.reading_id = r.reading_id
+  );
+
+-- Verify the newly generated test bill
+SELECT
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    units_billed, energy_charges, fixed_charges, tax_amount, total_amount, bill_status
+FROM Bills
+WHERE bill_number = 'BILL-TEST-202601-9001';
+
+-- Query 3.3: Update bill details (issue the Draft test bill & extend due_date)
+-- Note:      Uses UNIQUE bill_number so it works cleanly under SQL_SAFE_UPDATES = 1.
+UPDATE Bills
+SET
+    bill_status = 'Issued',
+    due_date    = '2026-02-20'
+WHERE bill_number = 'BILL-TEST-202601-9001';
+
+-- Query 3.4: Delete an isolated test bill where FK dependencies permit
+-- Purpose:   Deletes ONLY the temporary test bill created in Query 3.2 (which
+--            has zero Payments referencing it, so ON DELETE RESTRICT permits
+--            deletion) and removes the temporary test reading by Primary Key.
+DELETE FROM Bills
+WHERE bill_number = 'BILL-TEST-202601-9001';
+
+DELETE FROM Meter_Readings
+WHERE reading_id = @m3_test_reading_id;
+
+-- Query 3.5: Search bills by bill_id (Primary Key lookup)
+SELECT
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges,
+    tax_amount, total_amount, bill_status
+FROM Bills
+WHERE bill_id = 1;
+
+-- Query 3.6: Search bills by bill_number (UNIQUE key lookup)
+SELECT
+    bill_id, bill_number, consumer_id, reading_id, tariff_id,
+    bill_date, due_date, units_billed, energy_charges, fixed_charges,
+    tax_amount, total_amount, bill_status
+FROM Bills
+WHERE bill_number = 'BILL-202512-0006';
+
+-- Query 3.7: Display high-value bills using WHERE (>= 5000.00)
+SELECT
+    bill_id,
+    bill_number,
+    consumer_id,
+    bill_date,
+    due_date,
+    units_billed,
+    total_amount,
+    bill_status
+FROM Bills
+WHERE total_amount >= 5000.00
+ORDER BY bill_id ASC;
+
+-- Query 3.8: Sort bills using ORDER BY (highest total_amount first, then bill_date)
+SELECT
+    bill_id,
+    bill_number,
+    consumer_id,
+    bill_date,
+    units_billed,
+    total_amount,
+    bill_status
+FROM Bills
+ORDER BY total_amount DESC, bill_date ASC;
+
+-- ----------------------------------------------------------------------------
+-- BILLING REPORTS & AGGREGATIONS (Queries 3.9 - 3.21)
+-- ----------------------------------------------------------------------------
+
+-- Query 3.9: Display all bills of a particular consumer (consumer_id = 1)
+SELECT
+    b.bill_id,
+    b.bill_number,
+    b.bill_date,
+    b.due_date,
+    b.units_billed,
+    b.energy_charges,
+    b.fixed_charges,
+    b.tax_amount,
+    b.total_amount,
+    b.bill_status
+FROM Bills AS b
+WHERE b.consumer_id = 1
+ORDER BY b.bill_date ASC, b.bill_id ASC;
+
+-- Query 3.10: Display monthly bills for a specific billing cycle (January 2026 bills)
+SELECT
+    b.bill_id,
+    b.bill_number,
+    c.consumer_name,
+    c.consumer_type,
+    b.bill_date,
+    b.due_date,
+    b.units_billed,
+    b.total_amount,
+    b.bill_status
+FROM Bills AS b
+INNER JOIN Consumers AS c
+    ON b.consumer_id = c.consumer_id
+WHERE DATE_FORMAT(b.bill_date, '%Y-%m') = '2026-01'
+ORDER BY b.bill_id ASC;
+
+-- Query 3.11: Display bills generated within a specific date range
+SELECT
+    b.bill_id,
+    b.bill_number,
+    b.consumer_id,
+    b.bill_date,
+    b.due_date,
+    b.units_billed,
+    b.total_amount
+FROM Bills AS b
+WHERE b.bill_date BETWEEN '2025-12-01' AND '2025-12-31'
+ORDER BY b.bill_date ASC, b.bill_id ASC;
+
+-- Query 3.12: Display bills filtered and summarized by consumer type
+SELECT
+    c.consumer_type,
+    COUNT(b.bill_id)                AS bill_count,
+    SUM(b.units_billed)             AS total_units_billed,
+    SUM(b.energy_charges)           AS total_energy_charges,
+    SUM(b.fixed_charges)            AS total_fixed_charges,
+    SUM(b.tax_amount)               AS total_tax_amount,
+    SUM(b.total_amount)             AS total_billed_amount,
+    ROUND(AVG(b.total_amount), 2)   AS average_bill_amount
+FROM Bills AS b
+INNER JOIN Consumers AS c
+    ON b.consumer_id = c.consumer_id
+GROUP BY c.consumer_type
+ORDER BY total_billed_amount DESC;
+
+-- Query 3.13: Display the highest bill (using MAX() and subquery to handle ties)
+SELECT
+    b.bill_id,
+    b.bill_number,
+    c.consumer_name,
+    c.consumer_type,
+    b.bill_date,
+    b.units_billed,
+    b.total_amount
+FROM Bills AS b
+INNER JOIN Consumers AS c
+    ON b.consumer_id = c.consumer_id
+WHERE b.total_amount = (
+    SELECT MAX(total_amount)
+    FROM Bills
+);
+
+-- Query 3.14: Display the lowest bill (using MIN() and subquery to handle ties)
+SELECT
+    b.bill_id,
+    b.bill_number,
+    c.consumer_name,
+    c.consumer_type,
+    b.bill_date,
+    b.units_billed,
+    b.total_amount
+FROM Bills AS b
+INNER JOIN Consumers AS c
+    ON b.consumer_id = c.consumer_id
+WHERE b.total_amount = (
+    SELECT MIN(total_amount)
+    FROM Bills
+);
+
+-- Query 3.15: Calculate average bill amount and overall billing summary
+-- (Demonstrates COUNT, SUM, AVG, MIN, MAX in one consolidated report)
+SELECT
+    COUNT(*)                      AS total_bills_generated,
+    SUM(units_billed)             AS total_units_billed,
+    SUM(energy_charges)           AS total_energy_charges,
+    SUM(fixed_charges)            AS total_fixed_charges,
+    SUM(tax_amount)               AS total_tax_amount,
+    SUM(total_amount)             AS total_billing_amount,
+    ROUND(AVG(total_amount), 2)   AS average_bill_amount,
+    MIN(total_amount)             AS minimum_bill_amount,
+    MAX(total_amount)             AS maximum_bill_amount
+FROM Bills;
+
+-- Query 3.16: Display bills grouped by bill_status
+SELECT
+    bill_status,
+    COUNT(*)            AS bill_count,
+    SUM(units_billed)   AS total_units_billed,
+    SUM(total_amount)   AS total_billed_amount
+FROM Bills
+GROUP BY bill_status
+ORDER BY bill_status ASC;
+
+-- Query 3.17: Group total billing by billing month (YEAR-MONTH of bill_date)
+SELECT
+    DATE_FORMAT(bill_date, '%Y-%m') AS billing_month,
+    COUNT(*)                        AS bill_count,
+    SUM(units_billed)               AS monthly_units_billed,
+    SUM(energy_charges)             AS monthly_energy_charges,
+    SUM(fixed_charges)              AS monthly_fixed_charges,
+    SUM(tax_amount)                 AS monthly_tax_amount,
+    SUM(total_amount)               AS monthly_total_billed
+FROM Bills
+GROUP BY DATE_FORMAT(bill_date, '%Y-%m')
+ORDER BY billing_month ASC;
+
+-- Query 3.18: Group total billing by consumer
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type,
+    COUNT(b.bill_id)              AS total_bills,
+    SUM(b.units_billed)           AS total_units_billed,
+    SUM(b.total_amount)           AS total_billed_amount,
+    ROUND(AVG(b.total_amount), 2) AS avg_bill_amount
+FROM Bills AS b
+INNER JOIN Consumers AS c
+    ON b.consumer_id = c.consumer_id
+GROUP BY c.consumer_id, c.consumer_name, c.consumer_type
+ORDER BY total_billed_amount DESC, c.consumer_id ASC;
+
+-- Query 3.19: Use HAVING to filter consumers whose total billed exceeds 5000.00
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type,
+    COUNT(b.bill_id)    AS bill_count,
+    SUM(b.total_amount) AS total_billed_amount
+FROM Bills AS b
+INNER JOIN Consumers AS c
+    ON b.consumer_id = c.consumer_id
+GROUP BY c.consumer_id, c.consumer_name, c.consumer_type
+HAVING SUM(b.total_amount) > 5000.00
+ORDER BY total_billed_amount DESC;
+
+-- ----------------------------------------------------------------------------
+-- JOIN OPERATIONS (Queries 3.20 - 3.25)
+-- ----------------------------------------------------------------------------
+
+-- Query 3.20: INNER JOIN Bills and Meter_Readings
+-- Purpose:    Verifies that billed units match measured reading consumption.
+SELECT
+    b.bill_id,
+    b.bill_number,
+    r.reading_id,
+    r.meter_id,
+    r.reading_date,
+    r.previous_reading,
+    r.current_reading,
+    r.units_consumed,
+    b.units_billed,
+    b.total_amount
+FROM Bills AS b
+INNER JOIN Meter_Readings AS r
+    ON b.reading_id = r.reading_id
+ORDER BY b.bill_id ASC;
+
+-- Query 3.21: INNER JOIN Bills and Tariff_Plans
+-- Purpose:    Compares historical billed amounts against tariff rate metadata.
+SELECT
+    b.bill_id,
+    b.bill_number,
+    b.bill_date,
+    t.tariff_id,
+    t.tariff_name,
+    t.consumer_type,
+    t.rate_per_unit,
+    t.fixed_charge  AS plan_fixed_charge,
+    b.units_billed,
+    b.energy_charges,
+    b.fixed_charges AS billed_fixed_charges,
+    b.tax_amount,
+    b.total_amount
+FROM Bills AS b
+INNER JOIN Tariff_Plans AS t
+    ON b.tariff_id = t.tariff_id
+ORDER BY b.bill_id ASC;
+
+-- Query 3.22: Multi-table JOIN across Bills, Meter_Readings, Meters, and Consumers
+-- Purpose:    Produces consumer-wise billing details with meter and reading data.
+SELECT
+    b.bill_id,
+    b.bill_number,
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type,
+    m.meter_number,
+    r.reading_date,
+    r.units_consumed,
+    b.energy_charges,
+    b.fixed_charges,
+    b.tax_amount,
+    b.total_amount,
+    b.bill_date,
+    b.due_date,
+    b.bill_status
+FROM Bills AS b
+INNER JOIN Meter_Readings AS r
+    ON b.reading_id = r.reading_id
+INNER JOIN Meters AS m
+    ON r.meter_id = m.meter_id
+INNER JOIN Consumers AS c
+    ON b.consumer_id = c.consumer_id
+ORDER BY c.consumer_id ASC, r.reading_date ASC;
+
+-- Query 3.23: Monthly billing details report using vw_monthly_bill_details
+SELECT
+    DATE_FORMAT(reading_date, '%Y-%m') AS reading_month,
+    bill_number,
+    consumer_name,
+    consumer_type,
+    meter_number,
+    tariff_name,
+    units_consumed,
+    total_amount,
+    bill_status
+FROM vw_monthly_bill_details
+ORDER BY reading_month ASC, total_amount DESC;
+
+-- Query 3.24: LEFT JOIN Meter_Readings and Bills to identify unbilled readings
+-- Purpose:    Lists all meter readings and highlights any reading lacking a bill.
+--             (All 15 sample readings are billed, so bill_state = 'Billed'.)
+SELECT
+    r.reading_id,
+    m.meter_number,
+    c.consumer_name,
+    r.reading_date,
+    r.units_consumed,
+    b.bill_id,
+    b.bill_number,
+    CASE
+        WHEN b.bill_id IS NULL THEN 'Unbilled Reading'
+        ELSE 'Billed'
+    END AS billing_state
+FROM Meter_Readings AS r
+INNER JOIN Meters AS m
+    ON r.meter_id = m.meter_id
+INNER JOIN Consumers AS c
+    ON m.consumer_id = c.consumer_id
+LEFT JOIN Bills AS b
+    ON r.reading_id = b.reading_id
+ORDER BY r.reading_id ASC;
+
+-- Audit variant: return ONLY unbilled readings (0 rows expected when fully billed)
+SELECT
+    r.reading_id,
+    r.meter_id,
+    r.reading_date,
+    r.units_consumed
+FROM Meter_Readings AS r
+LEFT JOIN Bills AS b
+    ON r.reading_id = b.reading_id
+WHERE b.bill_id IS NULL;
+
+-- Query 3.25: RIGHT JOIN Bills with Tariff_Plans & UNION demonstration
+-- Purpose:    RIGHT JOIN shows all tariff plans (including unused 'Domestic 2027').
+--             UNION combines Domestic and Commercial bills into a categorized list.
+SELECT
+    t.tariff_id,
+    t.tariff_name,
+    t.consumer_type,
+    t.effective_from,
+    COUNT(b.bill_id)                AS bills_using_tariff,
+    COALESCE(SUM(b.total_amount), 0.00) AS total_billed_under_tariff
+FROM Bills AS b
+RIGHT JOIN Tariff_Plans AS t
+    ON b.tariff_id = t.tariff_id
+GROUP BY t.tariff_id, t.tariff_name, t.consumer_type, t.effective_from
+ORDER BY t.tariff_id ASC;
+
+SELECT
+    b.bill_id,
+    b.bill_number,
+    c.consumer_type,
+    b.total_amount
+FROM Bills AS b
+INNER JOIN Consumers AS c
+    ON b.consumer_id = c.consumer_id
+WHERE c.consumer_type = 'Domestic'
+UNION
+SELECT
+    b.bill_id,
+    b.bill_number,
+    c.consumer_type,
+    b.total_amount
+FROM Bills AS b
+INNER JOIN Consumers AS c
+    ON b.consumer_id = c.consumer_id
+WHERE c.consumer_type = 'Commercial'
+ORDER BY consumer_type ASC, bill_id ASC;
+
+-- ----------------------------------------------------------------------------
+-- NESTED QUERIES & SUBQUERIES (Queries 3.26 - 3.30)
+-- ----------------------------------------------------------------------------
+
+-- Query 3.26: Bills greater than the average bill amount
+SELECT
+    b.bill_id,
+    b.bill_number,
+    c.consumer_name,
+    c.consumer_type,
+    b.bill_date,
+    b.total_amount
+FROM Bills AS b
+INNER JOIN Consumers AS c
+    ON b.consumer_id = c.consumer_id
+WHERE b.total_amount > (
+    SELECT AVG(total_amount)
+    FROM Bills
+)
+ORDER BY b.total_amount DESC;
+
+-- Query 3.27: Consumers whose total billed amount exceeds the average consumer total
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type,
+    SUM(b.total_amount) AS consumer_total_billed
+FROM Bills AS b
+INNER JOIN Consumers AS c
+    ON b.consumer_id = c.consumer_id
+GROUP BY c.consumer_id, c.consumer_name, c.consumer_type
+HAVING SUM(b.total_amount) > (
+    SELECT AVG(consumer_totals.total_billed)
+    FROM (
+        SELECT SUM(total_amount) AS total_billed
+        FROM Bills
+        GROUP BY consumer_id
+    ) AS consumer_totals
+)
+ORDER BY consumer_total_billed DESC;
+
+-- Query 3.28: IN subquery — Bills generated under tariffs with rate_per_unit >= 8.00
+SELECT
+    b.bill_id,
+    b.bill_number,
+    b.consumer_id,
+    b.tariff_id,
+    b.units_billed,
+    b.total_amount
+FROM Bills AS b
+WHERE b.tariff_id IN (
+    SELECT t.tariff_id
+    FROM Tariff_Plans AS t
+    WHERE t.rate_per_unit >= 8.00
+)
+ORDER BY b.total_amount DESC;
+
+-- Query 3.29: EXISTS subquery — Consumers who have at least one generated bill
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type
+FROM Consumers AS c
+WHERE EXISTS (
+    SELECT 1
+    FROM Bills AS b
+    WHERE b.consumer_id = c.consumer_id
+)
+ORDER BY c.consumer_id ASC;
+
+-- Query 3.30: NOT EXISTS subquery — Consumers who have no generated bills yet
+SELECT
+    c.consumer_id,
+    c.consumer_name,
+    c.consumer_type
+FROM Consumers AS c
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM Bills AS b
+    WHERE b.consumer_id = c.consumer_id
+)
+ORDER BY c.consumer_id ASC;
+
+-- ----------------------------------------------------------------------------
+-- SAFE DDL DEMONSTRATION: CREATE / ALTER / DROP TEMPORARY TABLE (Query 3.31)
+-- Purpose: Demonstrates ALTER and DROP safely on a session-scoped temporary
+--          billing staging table without modifying any permanent project table.
+-- ----------------------------------------------------------------------------
+CREATE TEMPORARY TABLE tmp_billing_staging (
+    staging_id   INT            NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    bill_number  VARCHAR(30)    NOT NULL,
+    total_amount DECIMAL(10, 2) NOT NULL
+);
+
+ALTER TABLE tmp_billing_staging
+    ADD COLUMN billing_remarks VARCHAR(100) NULL DEFAULT 'Verified';
+
+DROP TEMPORARY TABLE IF EXISTS tmp_billing_staging;
 
 
 -- ============================================================================
