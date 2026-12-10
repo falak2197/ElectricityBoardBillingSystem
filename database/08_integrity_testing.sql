@@ -222,6 +222,27 @@ DELETE FROM Areas WHERE area_id = 902;
 ROLLBACK;
 */
 
+-- Test 16 [POSITIVE]: Valid consumer update (updates address and consumer_type)
+-- Expected Result: ACCEPTED (1 row updated in Consumers), then undone cleanly via ROLLBACK.
+START TRANSACTION;
+INSERT INTO Areas (area_id, area_name, city, pincode)
+VALUES (901, 'Dharampeth Test Zone', 'Nagpur', '440010');
+INSERT INTO Consumers (
+    consumer_id, consumer_name, address, phone_number, email,
+    connection_date, consumer_type, area_id
+) VALUES (
+    901, 'Test Consumer Alpha', 'Plot 12, Test Road, Dharampeth',
+    '+91-9899990901', 'test.alpha@example.in', '2025-01-10', 'Domestic', 901
+);
+UPDATE Consumers
+SET address       = 'Plot 45, Updated Avenue, Dharampeth',
+    consumer_type = 'Commercial'
+WHERE consumer_id = 901;
+SELECT consumer_id, consumer_name, address, consumer_type
+FROM Consumers
+WHERE consumer_id = 901;
+ROLLBACK;
+
 -- Post-test verification: confirm clean state (no leftover test IDs 901/902, 0 orphan FKs)
 SELECT
     (SELECT COUNT(*) FROM Areas) AS total_areas,
